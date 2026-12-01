@@ -3,7 +3,10 @@
 // otros dispositivos y el formulario de escapada.
 // ============================================================================
 
-import { nube, solicitudesPendientes, aceptarSolicitud, rechazarSolicitud, guardar, cambiar, votar } from '../nube.js';
+import {
+  nube, solicitudesPendientes, aceptarSolicitud, rechazarSolicitud, guardar, cambiar, votar, quitarCampos
+} from '../nube.js';
+import { localizarDestino, monedaDePais } from '../geo.js';
 import { sesion } from '../sesion.js';
 import { esc, recortado, fechaMedia, inicioDelDia } from '../util.js';
 import { nuevaEscapada, haEmpezado } from '../modelos.js';
@@ -115,8 +118,27 @@ export function abrirFormularioEscapada(existente, alCrear, sugerido = {}) {
         guardar('escapadas', { ...e, ...campos });
         alCrear?.(e.id);
       }
+      // Destino nuevo o cambiado: se localiza (mapa, país, moneda), como en el iPhone.
+      const destinoCambiado = recortado(v.destino) !== recortado(existente?.destino);
+      if (v.destino && (destinoCambiado || existente?.latitud == null)) localizarYGuardar(e.id, v.destino, destinoCambiado);
+      else if (!v.destino && existente?.latitud != null) quitarCampos('escapadas', e.id, ['latitud', 'longitud']);
     }
   });
+}
+
+/** Localiza el destino y guarda coordenadas, país y moneda (si no se encuentra, quita lo antiguo). */
+async function localizarYGuardar(id, destino, cambiado) {
+  const r = await localizarDestino(destino);
+  if (r) {
+    const campos = { latitud: r.latitud, longitud: r.longitud, paisCodigo: r.paisCodigo };
+    const moneda = monedaDePais(r.paisCodigo);
+    if (moneda) campos.divisaDestino = moneda;
+    cambiar('escapadas', id, campos);
+  } else if (cambiado) {
+    // Destino nuevo sin localizar: no dejar la posición ni el país del destino anterior.
+    cambiar('escapadas', id, { paisCodigo: '' });
+    quitarCampos('escapadas', id, ['latitud', 'longitud']);
+  }
 }
 
 // ----- Votos 👍 / 👎 (deseos y opciones) ---------------------------------------------------

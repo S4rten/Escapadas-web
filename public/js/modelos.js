@@ -213,9 +213,13 @@ export function describir(coleccion, v, dineroTxt) {
 // 2ª TANDA: fechas especiales, hucha, deseos, opciones, retos, regalos y coches
 // ============================================================================
 
-/** Texto sin tildes ni mayúsculas, para comparar nombres ("Málaga" = "malaga"). */
+/**
+ * Texto sin tildes, mayúsculas ni signos, para comparar nombres ("Málaga" = "malaga").
+ * Igual que HorarioOSM.normalizar del iPhone.
+ */
 export function normalizarTexto(t) {
-  return String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  return String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
 /** Distancia en km entre dos puntos. */

@@ -10,6 +10,9 @@ import {
 import { esc, hora, fechaLarga, diaSemana, recortado, combinando, enlaceSeguro, urlMapa } from '../util.js';
 import { totalDias, fechaParaDia, diaDelViaje, nuevaActividad, tipoEntrada, nombreEntrada, normalizarTexto } from '../modelos.js';
 import { abrirFormulario, confirmar, elegir, aviso } from '../ui.js';
+import { htmlMapa, urlRutaGoogle } from '../mapas.js';
+import { cargarFestivos, festivoDe, nombreFestivo, esRegional } from '../festivos.js';
+import { nombrePais } from './estadisticas.js';
 import { ordenPlan } from './proximas.js';
 
 /** Vuelos, trenes, hoteles, entradas y coches de un día (solo para ver; se editan en Reservas). */
@@ -95,7 +98,46 @@ function filaReserva(r) {
     </div>`;
 }
 
+// ----- Mapa del día (como VistaMapaDia.swift) ---------------------------------------------
+// Los planes del día como puntos numerados en orden, unidos por una línea. La posición
+// de cada plan la busca el iPhone por su nombre y la guarda en la nube.
+
+const mapasAbiertos = new Set();      // "<escapada>-<día>" con el mapa desplegado
+
+function puntosDia(planes) {
+  const puntos = [];
+  for (const a of planes) {
+    if (a.latitud == null || a.longitud == null) continue;
+    puntos.push({
+      lat: a.latitud, lon: a.longitud, etiqueta: String(puntos.length + 1),
+      titulo: `${puntos.length + 1}. ${a.nombreSitio}`, sub: a.direccion || '',
+      color: a.completada ? '#34c759' : '#ff6b4a'
+    });
+  }
+  return puntos;
+}
+
+function htmlFilaMapaDia(e, dia, planes) {
+  const puntos = puntosDia(planes);
+  if (!puntos.length) return '';
+  const abierto = mapasAbiertos.has(`${e.id}-${dia}`);
+  return `
+    <div class="fila">
+      <button class="enlace" data-accion="mapaDia" data-clave="${esc(`${e.id}-${dia}`)}">🗺️ ${abierto ? 'Ocultar el mapa' : 'Ver el mapa del día'} (${puntos.length} ${puntos.length === 1 ? 'sitio' : 'sitios'})</button>
+      <span style="flex:1"></span>
+      <a href="${esc(urlRutaGoogle(puntos))}" target="_blank" rel="noopener noreferrer" style="font-size:14px">${puntos.length > 1 ? 'Ruta en Google Maps' : 'Ver en Google Maps'} ↗</a>
+    </div>`;
+}
+
+function htmlMapaDia(e, dia, planes) {
+  const puntos = puntosDia(planes);
+  if (!puntos.length) return '';
+  return `<div class="tarjeta" style="padding:0;overflow:hidden;margin-top:8px">${htmlMapa(`dia-${e.id}-${dia}`, puntos, { alto: 260, linea: true, zoom: 15 })}</div>
+    <p class="nota">Los números siguen el orden del plan. Los sitios los sitúa el iPhone buscando su nombre; los planes sin sitio no salen.</p>`;
+}
+
 export function pintar(e) {
+  cargarFestivos(e);
   const actividades = actividadesDe(e.id);
   const dias = totalDias(e);
   const hoy = diaDelViaje(e, new Date());
@@ -109,6 +151,16 @@ export function pintar(e) {
     html += `<h2>Día ${dia} · ${esc(fechaLarga(fecha))} ${dia === hoy ? '<span class="chip verde">Hoy</span>' : ''}
       ${planes.length ? `<span style="float:right;text-transform:none">${hechos}/${planes.length}</span>` : ''}</h2>`;
     html += '<div class="lista">';
+    // Festivo en el destino ese día (festivos.js), como en el iPhone.
+    const festivo = festivoDe(e.paisCodigo, fecha);
+    if (festivo) {
+      html += `<div class="fila"><div class="icono">🎉</div><div class="cuerpo">
+        <div class="titulo" style="font-weight:600">Festivo en ${esc(nombrePais(e.paisCodigo))}: ${esc(nombreFestivo(festivo))}</div>
+        <div class="sub">${esRegional(festivo)
+          ? `Solo en algunas regiones (${esc(festivo.localName)}). Mirad si afecta a vuestra zona.`
+          : `${esc(festivo.localName)}. Muchos museos, tiendas y oficinas pueden cerrar o abrir con otro horario.`}</div>
+      </div></div>`;
+    }
     html += reservas.map(filaReserva).join('');
     html += planes.map(filaActividad).join('');
     html += `
@@ -118,7 +170,9 @@ export function pintar(e) {
           <button class="mini" data-accion="planAnadir" data-dia="${dia}" data-escapada="${esc(e.id)}">Añadir</button>
         </div>
       </div>`;
+    html += htmlFilaMapaDia(e, dia, planes);
     html += '</div>';
+    if (mapasAbiertos.has(`${e.id}-${dia}`)) html += htmlMapaDia(e, dia, planes);
   }
   // Planes de días que ya no existen (si se acortó el viaje).
   const fuera = actividades.filter((a) => a.dia < 1 || a.dia > dias);
@@ -203,6 +257,12 @@ export async function pasarAlPlan(e, { texto, enlace = '', latitud, longitud, di
 }
 
 export const acciones = {
+  mapaDia(el) {
+    const clave = el.dataset.clave;
+    if (mapasAbiertos.has(clave)) mapasAbiertos.delete(clave);
+    else mapasAbiertos.add(clave);
+    window.dispatchEvent(new Event('escapadas:repintar'));
+  },
   planAnadir(el) {
     const dia = Number(el.dataset.dia);
     const input = document.getElementById(`plan-nuevo-${dia}`);

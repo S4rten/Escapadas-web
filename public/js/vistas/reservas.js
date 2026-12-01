@@ -19,6 +19,7 @@ import {
 import { abrirFormulario, confirmar } from '../ui.js';
 import { sesion } from '../sesion.js';
 import { vacio } from './comunes.js';
+import * as billetes from './billetes.js';
 
 // ----- Precio de las reservas ------------------------------------------------------------
 
@@ -113,6 +114,7 @@ export function pintar(e) {
         <div class="sub">${esc(diaSemana(v.fechaHoraSalida))}, ${esc(hora(v.fechaHoraSalida, v.zonaSalida))} – ${esc(hora(v.fechaHoraLlegada, v.zonaLlegada))}
           ${v.aerolinea || v.numeroVuelo ? ` · ${esc([v.aerolinea, v.numeroVuelo].filter(Boolean).join(' '))}` : ''}${esc(precio(v.id))}</div>
         ${v.localizador || v.asiento ? `<div class="sub">${v.localizador ? `Localizador <b>${esc(v.localizador)}</b>` : ''}${v.localizador && v.asiento ? ' · ' : ''}${v.asiento ? `Asiento ${esc(v.asiento)}` : ''}</div>` : ''}
+        <div style="margin-top:6px">${billetes.htmlBoton(v.id, e.id, `Vuelo ${v.origen} → ${v.destino}`)}</div>
       </div>
       ${enlaceExterno(v.urlReserva)}
     </div>`);
@@ -124,6 +126,7 @@ export function pintar(e) {
         <div class="titulo">${esc(t.trayecto)} · ${esc(t.estacionOrigen)} → ${esc(t.estacionDestino)}</div>
         <div class="sub">${esc(diaSemana(t.fechaHoraSalida))}, ${esc(hora(t.fechaHoraSalida))} – ${esc(hora(t.fechaHoraLlegada))} · ${esc(t.operadora)}${esc(precio(t.id))}</div>
         ${t.localizador ? `<div class="sub">Localizador <b>${esc(t.localizador)}</b></div>` : ''}
+        <div style="margin-top:6px">${billetes.htmlBoton(t.id, e.id, `Tren ${t.estacionOrigen} → ${t.estacionDestino}`)}</div>
       </div>
       ${enlaceExterno(t.urlReserva)}
     </div>`);
@@ -136,6 +139,7 @@ export function pintar(e) {
         <div class="sub">${esc(fechaCorta(a.entrada))} ${esc(hora(a.entrada))} → ${esc(fechaCorta(a.salida))} ${esc(hora(a.salida))}${esc(precio(a.id))}</div>
         ${a.direccion ? `<div class="sub">${esc(a.direccion)}</div>` : ''}
         ${a.codigoReserva ? `<div class="sub">Reserva <b>${esc(a.codigoReserva)}</b></div>` : ''}
+        <div style="margin-top:6px">${billetes.htmlBoton(a.id, e.id, a.nombre || 'Alojamiento')}</div>
       </div>
       ${a.direccion ? `<a href="${esc(urlMapa(a.direccion))}" target="_blank" rel="noopener noreferrer" title="Ver en el mapa">📍</a>` : ''}
       ${enlaceExterno(a.urlReserva)}
@@ -148,6 +152,7 @@ export function pintar(e) {
         <div class="titulo">${esc(nombreEntrada(en))}</div>
         <div class="sub">${en.conFecha ? `${esc(diaSemana(en.fecha))}${en.conHora ? `, ${esc(hora(en.fecha))}` : ''}` : 'Fecha abierta'}${en.direccion ? ` · ${esc(en.direccion)}` : ''}${esc(precio(en.id))}</div>
         ${en.localizador ? `<div class="sub">Localizador <b>${esc(en.localizador)}</b></div>` : ''}
+        <div style="margin-top:6px">${billetes.htmlBoton(en.id, e.id, nombreEntrada(en))}</div>
       </div>
       ${enlaceExterno(en.urlReserva)}
     </div>`);
@@ -163,6 +168,7 @@ export function pintar(e) {
         <div class="sub">Devolución: ${esc(diaSemana(c.devolucion))}, ${esc(hora(c.devolucion))}${!c.mismoSitio && c.lugarDevolucion ? ` · ${esc(c.lugarDevolucion)}` : ''}${esc(precio(c.id))}</div>
         ${c.localizador || c.matricula ? `<div class="sub">${c.localizador ? `Localizador <b>${esc(c.localizador)}</b>` : ''}${c.localizador && c.matricula ? ' · ' : ''}${c.matricula ? `Matrícula ${esc(c.matricula)}` : ''}</div>` : ''}
         ${combustible && c.combustible !== 'otra' ? `<div class="sub">⛽ ${esc(combustible[1])}${c.seguro ? ` · 🛡️ ${esc(c.seguro)}` : ''}</div>` : c.seguro ? `<div class="sub">🛡️ ${esc(c.seguro)}</div>` : ''}
+        <div style="margin-top:6px">${billetes.htmlBoton(c.id, e.id, c.empresa ? `Coche · ${c.empresa}` : 'Coche de alquiler')}</div>
       </div>
       ${c.lugarRecogida ? `<a href="${esc(urlMapa(c.lugarRecogida))}" target="_blank" rel="noopener noreferrer" title="Ver la recogida en el mapa">📍</a>` : ''}
       ${enlaceExterno(c.urlReserva)}
@@ -174,7 +180,7 @@ export function pintar(e) {
     + seccion('🛏️ Alojamientos', 'nuevoAlojamiento', e.id, alojamientos, 'Sin alojamiento')
     + seccion('🎟️ Entradas y tours', 'nuevaEntrada', e.id, entradas, 'Sin entradas')
     + seccion('🚗 Coches de alquiler', 'nuevoCoche', e.id, coches, 'Sin coche de alquiler')
-    + '<p class="nota">Los billetes (tarjetas de embarque, QR…) y las fotos del coche se ven en el iPhone.</p>';
+    + '<p class="nota">🎫 En cada reserva podéis guardar sus billetes: tarjetas de embarque, QR de entradas, fotos del coche…</p>';
 }
 
 // ----- Formularios ----------------------------------------------------------------------

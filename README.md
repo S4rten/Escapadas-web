@@ -29,6 +29,18 @@ No necesita compilarse: son archivos HTML, CSS y JavaScript dentro de `public/`.
 - **Regalos y encargos** (pestaña Lista): para quién, comprado, presupuesto, encargos que os pagan y «los mismos que la última vez».
 - **Reservas**: ahora con precio por persona (va a Gastos, como en el iPhone) y coches de alquiler editables, con las horas propuestas según los vuelos.
 
+## 3ª tanda
+
+- **Mapa** (pestaña de arriba): todas las escapadas en un mapa de OpenStreetMap (sin clave), próximas en naranja y vividas en verde.
+- **Mapa del día** (Plan): los planes numerados en orden y unidos por una línea, y la ruta en Google Maps.
+- **Al crear o editar una escapada**, la web localiza el destino (mapa, país y moneda), como el iPhone. Usa el buscador de Open-Meteo y solo envía el nombre del destino.
+- **Estadísticas** (desde Recuerdos): números, récords, por año y países visitados.
+- **El destino** (Lista): ficha del país (enchufes, emergencias, conducción, propinas, documentación) y guía de Wikivoyage (del aeropuerto al centro, qué ver, qué comer), con ＋ para pasarlo a vuestras ideas.
+- **Festivos** del destino en el Plan y en la ficha del país (date.nager.at).
+- **Billetes** (Reservas): fotos de tarjetas de embarque, QR, fotos del coche… para verlos en grande, descargarlos o borrarlos.
+- **Regalos típicos** (Lista › Regalos): «💡 Típico de…», para dárselo a alguien o apuntarlo como regalo.
+- **Retos** (pestaña del viaje): reto sorpresa del día (el mismo que en los iPhones) y 10 retos sugeridos cada vez, con sitios reales cerca del destino.
+
 ## Puesta en marcha (una sola vez)
 
 ### 1. Crear la «app web» en Firebase

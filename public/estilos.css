@@ -159,7 +159,7 @@ button, .boton {
 }
 button:hover { filter: brightness(.96); }
 button:disabled { opacity: .5; cursor: default; }
-button.principal { background: var(--acento); color: #fff; font-weight: 600; }
+button.principal, .boton.principal { background: var(--acento); color: #fff; font-weight: 600; }
 button.peligro { background: transparent; color: var(--rojo); }
 button.enlace { background: transparent; color: var(--azul); padding: 6px 8px; }
 button.mini { padding: 4px 10px; font-size: 14px; border-radius: 8px; }
@@ -310,6 +310,44 @@ dialog .pie { padding: 0 16px 16px; }
 .segmentado button.activa { background: var(--tarjeta); font-weight: 600; box-shadow: var(--sombra); }
 
 .codigo { font: 700 20px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .04em; user-select: all; }
+
+/* ----- 3ª tanda: mapas, estadísticas, guía, billetes… -------------------- */
+
+.mapa, .mapa-hueco { width: 100%; border-radius: var(--radio); background: var(--linea); }
+.mapa { z-index: 0; }
+.marcador { background: transparent; border: none; }
+.marcador span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .35);
+  color: #fff;
+  font: 700 13px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+.leaflet-popup-content a { color: var(--azul); font-weight: 600; }
+
+.dato-grande { text-align: center; flex: 1; }
+.dato-grande b { display: block; font-size: 24px; }
+.dato-grande span { font-size: 12px; color: var(--secundario); }
+
+.miniaturas { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; }
+.miniaturas .billete {
+  height: 130px;
+  border-radius: 12px;
+  background: var(--linea);
+  overflow: hidden;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.miniaturas .billete img { width: 100%; height: 100%; object-fit: cover; }
+
+.texto-guia { font-size: 14px; white-space: pre-wrap; line-height: 1.45; }
 
 /* ----- 2ª tanda: retos, deseos, hucha… ---------------------------------- */
 

@@ -19,10 +19,14 @@ import * as ajustes from './vistas/ajustes.js';
 import * as deseos from './vistas/deseos.js';
 import * as hucha from './vistas/hucha.js';
 import * as fechas from './vistas/fechas.js';
+import * as mapa from './vistas/mapa.js';
+import * as estadisticas from './vistas/estadisticas.js';
+import { montarMapas } from './mapas.js';
+import * as billetes from './vistas/billetes.js';
 
 import { accionesComunes } from './vistas/comunes.js';
 
-const vistas = [bienvenida, proximas, detalle, ajustes, deseos, hucha, fechas];
+const vistas = [bienvenida, proximas, detalle, ajustes, deseos, hucha, fechas, mapa, estadisticas, billetes];
 const acciones = Object.assign({}, accionesComunes, ...vistas.map((v) => v.acciones || {}));
 
 function rutaActual() {
@@ -57,7 +61,8 @@ function pintarBarra(partes) {
       </a>
       <nav>
         <a href="#/" class="${['', 'e', 'huchas', 'hucha'].includes(seccion) ? 'activa' : ''}">Próximas</a>
-        <a href="#/recuerdos" class="${activa('recuerdos')}">Recuerdos</a>
+        <a href="#/recuerdos" class="${['recuerdos', 'estadisticas'].includes(seccion) ? 'activa' : ''}">Recuerdos</a>
+        <a href="#/mapa" class="${activa('mapa')}">Mapa</a>
         <a href="#/deseos" class="${activa('deseos')}">Deseos</a>
         <a href="#/ajustes" class="${['ajustes', 'fechas'].includes(seccion) ? 'activa' : ''}" title="Ajustes">⚙️</a>
       </nav>
@@ -90,6 +95,10 @@ function pintar() {
     html = hucha.pintarDetalle(partes[1]);
   } else if (partes[0] === 'fechas') {
     html = fechas.pintar();
+  } else if (partes[0] === 'mapa') {
+    html = mapa.pintar();
+  } else if (partes[0] === 'estadisticas') {
+    html = estadisticas.pintar();
   } else {
     html = proximas.pintar();
   }
@@ -116,6 +125,10 @@ function pintar() {
       try { if (inicioSel !== null) el.setSelectionRange(inicioSel, inicioSel); } catch { /* select */ }
     }
   }
+  // Los mapas de esta pantalla (mapas.js).
+  montarMapas();
+  // La ventana de billetes, si está abierta (billetes.js).
+  billetes.refrescar();
 }
 
 // ----- Acciones: cualquier elemento con data-accion="nombre" ---------------------------

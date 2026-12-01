@@ -7,55 +7,13 @@
 import { nube, retosDe, guardar, cargarFoto, fotoDe, guardarFoto, quitarFoto, borrarReto, nombreDe } from '../nube.js';
 import { sesion } from '../sesion.js';
 import { esc, recortado, fechaLarga } from '../util.js';
-import { RETOS_SUGERIDOS, nuevoReto, claveFoto, haEmpezado, normalizarTexto } from '../modelos.js';
+import { nuevoReto, claveFoto, haEmpezado, yaVivida, diaDelViaje, totalDias } from '../modelos.js';
+import { sugerirRetos, retoDelDia } from '../generadorRetos.js';
 import { confirmar, aviso } from '../ui.js';
+import { comprimirImagen } from '../imagenes.js';
 
-const BYTES_MAXIMOS = 750000;
 const subiendo = new Set();          // retos con una foto subiéndose
 const repintar = () => window.dispatchEvent(new Event('escapadas:repintar'));
-
-// ----- Compresión: cada foto debe caber en un documento de Firestore (máx. 1 MB) ------------
-
-async function comprimir(archivo) {
-  const url = URL.createObjectURL(archivo);
-  try {
-    const img = await new Promise((resolver, rechazar) => {
-      const i = new Image();
-      i.onload = () => resolver(i);
-      i.onerror = rechazar;
-      i.src = url;
-    });
-    for (let lado = 1600; lado >= 600; lado -= 400) {
-      const escala = Math.min(1, lado / Math.max(img.naturalWidth, img.naturalHeight, 1));
-      const ancho = Math.max(1, Math.floor(img.naturalWidth * escala));
-      const alto = Math.max(1, Math.floor(img.naturalHeight * escala));
-      const lienzo = document.createElement('canvas');
-      lienzo.width = ancho;
-      lienzo.height = alto;
-      const ctx = lienzo.getContext('2d');
-      ctx.fillStyle = '#fff';
-      ctx.fillRect(0, 0, ancho, alto);
-      ctx.drawImage(img, 0, 0, ancho, alto);
-      for (const calidad of [0.75, 0.6, 0.45, 0.3]) {
-        const blob = await new Promise((r) => lienzo.toBlob(r, 'image/jpeg', calidad));
-        if (blob && blob.size <= BYTES_MAXIMOS) {
-          const bytes = new Uint8Array(await blob.arrayBuffer());
-          const dataUrl = await new Promise((r) => {
-            const lector = new FileReader();
-            lector.onload = () => r(lector.result);
-            lector.readAsDataURL(blob);
-          });
-          return { bytes, dataUrl };
-        }
-      }
-    }
-    return null;
-  } catch {
-    return null;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
 
 // ----- Pantalla ---------------------------------------------------------------------------
 
@@ -92,14 +50,42 @@ function fila(r, puedeFotografiar) {
     </div>`;
 }
 
+/** Reto sorpresa del día (generadorRetos.js): el mismo que ven los iPhones. */
+function htmlRetoDelDia(e, retos) {
+  const hoy = yaVivida(e) ? null : diaDelViaje(e, new Date());
+  let cuerpo;
+  if (hoy) {
+    const texto = retoDelDia(e.id, hoy);
+    const aceptado = retos.some((r) => r.texto === texto);
+    cuerpo = `<div class="fila" style="display:block">
+        <div class="titulo" style="font-weight:700;font-size:17px">${esc(texto)}</div>
+        ${aceptado
+          ? '<div class="sub" style="color:var(--verde);font-weight:600;margin-top:6px">✅ Aceptado: ya está en vuestra lista de retos</div>'
+          : `<button class="principal mini" style="margin-top:8px" data-accion="anadirRetoSugerido" data-escapada="${esc(e.id)}" data-texto="${esc(texto)}">✋ ¡Aceptamos el reto!</button>`}
+      </div>`;
+    // Retos de días anteriores que no se aceptaron (por si queréis recuperarlos).
+    for (let d = 1; d < hoy; d++) {
+      const anterior = retoDelDia(e.id, d);
+      if (retos.some((r) => r.texto === anterior)) continue;
+      cuerpo += `<div class="fila"><div class="cuerpo sub">${esc(anterior)}</div>
+        <button class="mini" data-accion="anadirRetoSugerido" data-escapada="${esc(e.id)}" data-texto="${esc(anterior)}">Recuperar</button></div>`;
+    }
+    if (hoy < totalDias(e)) cuerpo += '<div class="fila vacia">🔒 Mañana se desbloquea otro reto sorpresa.</div>';
+  } else if (yaVivida(e)) {
+    cuerpo = '<div class="fila vacia">El viaje ha terminado. Los retos sorpresa que aceptasteis están en la lista de abajo.</div>';
+  } else {
+    cuerpo = '<div class="fila vacia">🔒 Cada día del viaje se desbloqueará un reto sorpresa. ¡No se puede ver antes!</div>';
+  }
+  return `<h2>🎲 Reto sorpresa del día</h2><div class="lista">${cuerpo}</div>`;
+}
+
 export function pintar(e) {
   const retos = retosDe(e.id);
   const hechos = retos.filter((r) => r.completado).length;
   const puede = haEmpezado(e);
-  const yaAnadidos = new Set(retos.map((r) => normalizarTexto(r.texto)));
-  const sugeridos = RETOS_SUGERIDOS.filter((s) => !yaAnadidos.has(normalizarTexto(s)));
 
-  let html = `<h2>📸 Retos de fotos ${retos.length ? `<span style="float:right;text-transform:none">${hechos}/${retos.length}</span>` : ''}</h2>`;
+  let html = htmlRetoDelDia(e, retos);
+  html += `<h2>📸 Retos de fotos ${retos.length ? `<span style="float:right;text-transform:none">${hechos}/${retos.length}</span>` : ''}</h2>`;
   if (retos.length) {
     html += `<div class="tarjeta">
       <div class="barra-progreso"><div style="width:${(hechos / retos.length) * 100}%"></div></div>
@@ -111,18 +97,65 @@ export function pintar(e) {
         <input type="text" id="reto-nuevo" data-conservar placeholder="Nuevo reto (ej: selfie con un gato)" data-enter="anadirReto" data-escapada="${esc(e.id)}">
         <button class="mini" data-accion="anadirReto" data-escapada="${esc(e.id)}">Añadir</button>
       </div></div>
+      <div class="fila"><button class="enlace" data-accion="retosSugeridos" data-escapada="${esc(e.id)}">💡 Retos sugeridos (10 nuevos cada vez)</button></div>
       ${retos.map((r) => fila(r, puede)).join('')}
     </div>
     <p class="nota">${puede
       ? 'Pulsa «📷 Foto» para subir una (en el móvil puedes hacerla con la cámara). Toca un reto conseguido para ver su foto.'
       : `Preparad los retos ahora: las fotos se podrán subir a partir del ${esc(fechaLarga(e.fechaInicio))}.`}</p>`;
-
-  if (sugeridos.length) {
-    html += `<h2>💡 Retos sugeridos</h2>
-      <div class="acciones">${sugeridos.map((s) =>
-        `<button class="mini" data-accion="anadirRetoSugerido" data-escapada="${esc(e.id)}" data-texto="${esc(s)}">＋ ${esc(s)}</button>`).join('')}</div>`;
-  }
   return html;
+}
+
+// ----- Ventana con los 10 retos sugeridos -------------------------------------------------
+
+async function abrirSugeridos(e) {
+  const m = document.getElementById('modal');
+  let sugerencias = [];
+  let cargando = true;
+  const actuales = () => retosDe(e.id).map((r) => r.texto);
+  const dibujar = () => {
+    const ya = actuales();
+    m.querySelector('[data-cuerpo]').innerHTML = `
+      ${cargando && !sugerencias.length ? '<p class="nota">Pensando retos…</p>' : ''}
+      <div class="lista">${sugerencias.map((s, i) => `
+        <div class="fila">
+          <div class="cuerpo">${esc(s)}</div>
+          ${ya.includes(s) ? '<span style="color:var(--verde)">✓</span>' : `<button class="mini" type="button" data-sugerido="${i}">＋</button>`}
+        </div>`).join('')}</div>
+      ${sugerencias.length ? '<p class="nota">Toca ＋ para añadirlo. Cada vez salen otros distintos; los de sitios reales son de cerca de vuestro destino.</p>' : ''}
+      <div class="acciones">
+        <button type="button" data-todos ${!sugerencias.length || sugerencias.every((s) => ya.includes(s)) ? 'disabled' : ''}>✨ Añadir todos</button>
+        <button type="button" data-otros ${cargando ? 'disabled' : ''}>🔄 Otros 10 distintos</button>
+      </div>`;
+  };
+  const generar = async () => {
+    cargando = true;
+    dibujar();
+    sugerencias = await sugerirRetos(e, actuales());
+    cargando = false;
+    if (m.open) dibujar();
+  };
+  m.innerHTML = `
+    <form method="dialog">
+      <div class="cabeza"><span style="width:50px"></span><h3>💡 Retos sugeridos</h3><button type="button" class="enlace" data-cerrar>Listo</button></div>
+      <div class="contenido" data-cuerpo></div>
+    </form>`;
+  m.querySelector('[data-cerrar]').addEventListener('click', () => m.close());
+  m.querySelector('[data-cuerpo]').addEventListener('click', (ev) => {
+    const uno = ev.target.closest('[data-sugerido]');
+    if (uno) {
+      anadir(e.id, sugerencias[Number(uno.dataset.sugerido)]);
+      setTimeout(dibujar, 50);
+    } else if (ev.target.closest('[data-todos]')) {
+      const ya = actuales();
+      for (const s of sugerencias) if (!ya.includes(s)) anadir(e.id, s);
+      setTimeout(dibujar, 50);
+    } else if (ev.target.closest('[data-otros]')) {
+      generar();
+    }
+  });
+  m.showModal();
+  generar();
 }
 
 // ----- Ver la foto en grande ------------------------------------------------------------------
@@ -161,6 +194,8 @@ function verFoto(r) {
 function anadir(escapadaId, texto) {
   const t = recortado(texto);
   if (!t) return false;
+  // Sin repetir un reto que ya está en la lista.
+  if (retosDe(escapadaId).some((r) => r.texto === t)) return true;
   guardar('retos', nuevoReto(escapadaId, t, sesion.miId));
   return true;
 }
@@ -173,13 +208,17 @@ export const acciones = {
     input.focus();
   },
   anadirRetoSugerido(el) { anadir(el.dataset.escapada, el.dataset.texto); },
+  retosSugeridos(el) {
+    const e = nube.datos.escapadas.find((x) => x.id === el.dataset.escapada);
+    if (e) abrirSugeridos(e);
+  },
   async subirFotoReto(el) {
     const r = nube.datos.retos.find((x) => x.id === el.dataset.id);
     const archivo = el.files?.[0];
     if (!r || !archivo) return;
     subiendo.add(r.id);
     repintar();
-    const resultado = await comprimir(archivo);
+    const resultado = await comprimirImagen(archivo);
     subiendo.delete(r.id);
     if (!resultado) {
       aviso('No se pudo usar esa imagen. Prueba con otra (en JPG o PNG).');

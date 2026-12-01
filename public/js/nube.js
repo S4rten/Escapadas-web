@@ -642,6 +642,51 @@ export function quitarFoto(reto) {
   lote.commit().catch((e) => fallo(e, 'quitar la foto'));
 }
 
+// ----- Billetes de las reservas (misma idea que las fotos de los retos) -------------------
+// El billete va en "billetes/{id}" y su imagen en "billetesDatos/{id}" (como en el iPhone).
+
+const billetesDescargados = new Map();    // id -> dataUrl ('' si no hay imagen)
+const billetesEnDescarga = new Set();
+
+export const billetesDe = (reservaId) =>
+  nube.datos.billetes.filter((b) => b.reservaId === reservaId).sort((a, b) => t(a.creadoEn) - t(b.creadoEn));
+export const imagenBillete = (id) => billetesDescargados.get(id);
+
+export async function cargarBillete(billete) {
+  if (!nube.codigo || billetesDescargados.has(billete.id) || billetesEnDescarga.has(billete.id)) return;
+  billetesEnDescarga.add(billete.id);
+  try {
+    const snap = await getDoc(ref('billetesDatos', billete.id));
+    const datos = snap.data()?.datos;
+    billetesDescargados.set(billete.id, datos instanceof Bytes ? `data:image/jpeg;base64,${datos.toBase64()}` : '');
+  } catch {
+    billetesDescargados.set(billete.id, '');
+  } finally {
+    billetesEnDescarga.delete(billete.id);
+    cambiado();
+  }
+}
+
+export function guardarBillete(bytes, dataUrl, { reservaId, escapadaId, titulo, miId }) {
+  if (!nube.codigo) return;
+  const id = crypto.randomUUID ? crypto.randomUUID().toUpperCase() : String(Date.now());
+  billetesDescargados.set(id, dataUrl);
+  const lote = writeBatch(db);
+  lote.set(ref('billetes', id), { id, escapadaId, reservaId, titulo, creadoPorId: miId, creadoEn: new Date() });
+  lote.set(ref('billetesDatos', id), { id, escapadaId, datos: Bytes.fromUint8Array(bytes) });
+  anotarNovedad('🎫', `añadió un billete: ${titulo}`, escapadaId);
+  lote.commit().catch((e) => fallo(e, 'subir el billete'));
+}
+
+export function borrarBillete(billete) {
+  if (!nube.codigo) return;
+  billetesDescargados.delete(billete.id);
+  const lote = writeBatch(db);
+  lote.delete(ref('billetes', billete.id));
+  lote.delete(ref('billetesDatos', billete.id));
+  lote.commit().catch((e) => fallo(e, 'borrar el billete'));
+}
+
 /** Borra el reto y su foto. */
 export function borrarReto(reto) {
   if (!nube.codigo) return;

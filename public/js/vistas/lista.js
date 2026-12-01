@@ -11,6 +11,7 @@ import { abrirFormulario, confirmar } from '../ui.js';
 import { vacio } from './comunes.js';
 import { pasarAlPlan } from './plan.js';
 import * as regalos from './regalos.js';
+import * as destino from './destino.js';
 
 function pintarIdeas(e) {
   const ideas = ideasDe(e.id).sort((a, b) => puntuacion(b.votos) - puntuacion(a.votos));
@@ -80,13 +81,15 @@ function pintarChecklist(e) {
 
 export function pintar(e, conIdeas) {
   // Con la sorpresa oculta solo se ve la maleta (igual que en el iPhone).
-  return (conIdeas ? pintarIdeas(e) : '') + pintarChecklist(e) + (conIdeas ? regalos.pintar(e) : '');
+  if (!conIdeas) return pintarChecklist(e);
+  return destino.pintar(e) + pintarIdeas(e) + pintarChecklist(e) + regalos.pintar(e);
 }
 
 // ----- Acciones ------------------------------------------------------------------------------
 
 export const acciones = {
   ...regalos.acciones,
+  ...destino.acciones,
   anadirIdea(el) {
     const input = document.getElementById('idea-nueva');
     const texto = recortado(input?.value);

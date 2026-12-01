@@ -7,8 +7,10 @@
 import { nube, regalosDe, guardar, cambiar, borrar, nombreDe, anotarNovedad } from '../nube.js';
 import { sesion } from '../sesion.js';
 import { esc, dinero } from '../util.js';
-import { nuevoRegalo, pendienteDeCobro, personasDeRegalos, textoPersonas, normalizarTexto } from '../modelos.js';
-import { abrirFormulario, confirmar } from '../ui.js';
+import { nuevoRegalo, pendienteDeCobro, personasDeRegalos, textoPersonas, normalizarTexto, yaVivida } from '../modelos.js';
+import { abrirFormulario, confirmar, elegir } from '../ui.js';
+import { sugerenciasRegalos, lugarRegalos } from '../regalosTipicos.js';
+import { guiaDe } from '../wikivoyage.js';
 
 /** Personas a las que soléis traer algo (de todos los viajes), las más repetidas primero. */
 function personasHabituales() {
@@ -84,6 +86,21 @@ function fila(r) {
     </div>`;
 }
 
+/** «💡 Típico de Lisboa: …» (regalosTipicos.js). */
+function htmlTipicos(e, lista) {
+  if (yaVivida(e)) return '';
+  const cosas = sugerenciasRegalos(e, guiaDe(e.destino));
+  if (!cosas.length) return '';
+  const sinDecidir = lista.some((r) => !r.comprado && !(r.que || '').trim());
+  return `
+    <div class="fila" style="display:block">
+      <div class="sub" style="font-weight:600;margin-bottom:6px">💡 Típico de ${esc(lugarRegalos(e))}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${cosas.map((c) =>
+        `<button class="mini" style="background:var(--acento-suave);color:var(--acento)" data-accion="regaloTipico" data-escapada="${esc(e.id)}" data-que="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+      <div class="sub" style="margin-top:6px">${sinDecidir ? 'Toca uno para dárselo a quien aún no tiene regalo decidido.' : 'Toca uno para apuntarlo como regalo.'}</div>
+    </div>`;
+}
+
 export function pintar(e) {
   const lista = regalosDe(e.id);
   // Primero lo que falta por comprar, agrupado por persona.
@@ -94,16 +111,16 @@ export function pintar(e) {
     return a.creadoEn - b.creadoEn;
   });
   const comprados = lista.filter((r) => r.comprado).length;
-  let cuerpo = '';
+  let cuerpo = htmlTipicos(e, lista);
   if (!lista.length) {
-    cuerpo = '<div class="fila vacia">Apuntad a quién queréis traer algo y los encargos que os hagan (y si os los van a pagar).</div>';
+    cuerpo += '<div class="fila vacia">Apuntad a quién queréis traer algo y los encargos que os hagan (y si os los van a pagar).</div>';
     const anteriores = personasDelUltimoViaje(e);
     if (anteriores.length) {
       cuerpo += `<div class="fila"><button class="enlace" style="text-align:left" data-accion="copiarRegalos" data-escapada="${esc(e.id)}">
         🔁 Los mismos que la última vez: ${esc(anteriores.slice(0, 4).join(', '))}${anteriores.length > 4 ? '…' : ''}</button></div>`;
     }
   } else {
-    cuerpo = resumen(lista) + ordenados.map(fila).join('');
+    cuerpo += resumen(lista) + ordenados.map(fila).join('');
   }
   return `
     <h2>🎁 Regalos y encargos ${lista.length ? `<span style="float:right;text-transform:none">${comprados}/${lista.length}</span>` : ''}</h2>
@@ -161,6 +178,23 @@ function abrirRegalo(r, nuevo) {
 
 export const acciones = {
   nuevoRegalo(el) { abrirRegalo(nuevoRegalo(el.dataset.escapada, sesion.miId), true); },
+  async regaloTipico(el) {
+    const que = el.dataset.que;
+    const escapadaId = el.dataset.escapada;
+    const sinDecidir = regalosDe(escapadaId).filter((r) => !r.comprado && !(r.que || '').trim());
+    if (sinDecidir.length) {
+      const elegido = await elegir({
+        titulo: `${que}: ¿para quién?`,
+        opciones: [...sinDecidir.map((r) => ({ texto: r.paraQuien, valor: r.id })), { texto: '＋ Regalo nuevo…', valor: 'nuevo' }]
+      });
+      if (!elegido) return;
+      if (elegido !== 'nuevo') {
+        cambiar('regalos', elegido, { que });
+        return;
+      }
+    }
+    abrirRegalo({ ...nuevoRegalo(escapadaId, sesion.miId), que }, true);
+  },
   editarRegalo(el) {
     const r = nube.datos.regalos.find((x) => x.id === el.dataset.id);
     if (r) abrirRegalo(r, false);

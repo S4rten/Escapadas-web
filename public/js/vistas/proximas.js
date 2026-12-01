@@ -145,7 +145,9 @@ function novedades() {
 
 export function pintarRecuerdos() {
   const vividas = nube.datos.escapadas.filter(yaVivida).sort((a, b) => b.fechaInicio - a.fechaInicio);
-  let html = '<h1>Recuerdos</h1>';
+  let html = `<div style="display:flex;align-items:center;justify-content:space-between">
+      <h1>Recuerdos</h1><button data-accion="abrir" data-href="#/estadisticas">📊 Estadísticas</button>
+    </div>`;
   if (!nube.escapadasCargadas) return html + '<div class="cargando">Conectando…</div>';
   if (!vividas.length) {
     return html + '<div class="tarjeta" style="text-align:center"><p class="nota">Cuando terminéis vuestra primera escapada, aparecerá aquí.</p></div>';
