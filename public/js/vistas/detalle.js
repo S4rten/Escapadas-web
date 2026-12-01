@@ -17,6 +17,19 @@ import * as lista from './lista.js';
 import * as gastos from './gastos.js';
 import * as opciones from './opciones.js';
 import * as retos from './retos.js';
+import * as revision from './revision.js';
+import * as yAhoraQue from './yAhoraQue.js';
+import * as necesito from './necesito.js';
+import * as paradas from './paradas.js';
+import { vaisEnCoche } from '../zonasTrafico.js';
+
+// Herramientas del viaje (4ª tanda): pantallas propias dentro de la escapada, sin pestañas.
+const HERRAMIENTAS = {
+  revision: ['🩺', 'Revisión del viaje', (e) => revision.pintar(e)],
+  yahoraque: ['🎲', '¿Y ahora qué?', (e) => yAhoraQue.pintar(e)],
+  necesito: ['🆘', 'Necesito…', (e, extra) => necesito.pintar(e, extra)],
+  paradas: ['🚗', 'Paradas por el camino', (e) => paradas.pintar(e)]
+};
 
 const PESTANAS = [
   ['plan', '📅 Plan'],
@@ -27,6 +40,18 @@ const PESTANAS = [
   ['retos', '📸 Retos'],
   ['recuerdo', '💖 Recuerdo']
 ];
+
+/** Botones de las herramientas (como el menú ⋯ del iPhone). */
+function herramientas(e) {
+  const ruta = (h) => `#/e/${encodeURIComponent(e.id)}/${h}`;
+  const boton = (h, extra = '') => `<a class="boton mini" href="${ruta(h)}${extra}">${HERRAMIENTAS[h][0]} ${HERRAMIENTAS[h][1]}</a>`;
+  let html = boton('revision');
+  if (!yaVivida(e)) {
+    html += boton('yahoraque') + boton('necesito', '/bano');
+    if (vaisEnCoche(e)) html += boton('paradas');
+  }
+  return html;
+}
 
 function cabecera(e, oculto) {
   let estado;
@@ -50,21 +75,34 @@ function cabecera(e, oculto) {
       </div>
       ${oculto ? '' : `<div class="acciones" style="margin-bottom:0">
         <button class="mini" data-accion="editarEscapada" data-id="${esc(e.id)}">✏️ Editar</button>
+        ${herramientas(e)}
         <button class="mini peligro" data-accion="borrarEscapada" data-id="${esc(e.id)}">🗑️ Eliminar</button>
       </div>`}
     </div>`;
 }
 
-export function pintar(id, pestana) {
+export function pintar(id, pestana, extra) {
   const e = buscarEscapada(id);
   if (!e) {
     if (!nube.escapadasCargadas) return '<div class="cargando">Cargando…</div>';
     return '<div class="tarjeta" style="text-align:center;margin-top:24px"><h3>Esta escapada ya no existe</h3><p><a href="#/">Volver a Próximas</a></p></div>';
   }
   const oculto = sorpresaOculta(e, sesion.miId);
+
+  // Herramientas (revisión, ¿y ahora qué?, necesito, paradas): pantalla propia.
+  if (HERRAMIENTAS[pestana] && !oculto) {
+    const [icono, titulo, pintarHerramienta] = HERRAMIENTAS[pestana];
+    return `<p style="margin:0 0 8px"><a href="#/e/${encodeURIComponent(e.id)}/plan">‹ ${esc(e.titulo)}</a></p>
+      <h1 style="margin:0 0 4px">${icono} ${esc(titulo)}</h1>
+      <div class="nota" style="margin:0 0 12px">${esc(e.destino || '')} · ${esc(textoFechas(e))}</div>
+      ${pintarHerramienta(e, extra)}`;
+  }
+
   let html = '<p style="margin:0 0 8px"><a href="#/">‹ Escapadas</a></p>';
   if (nube.estado === 'error' && nube.mensajeError) html += `<div class="banner error">${esc(nube.mensajeError)}</div>`;
   html += cabecera(e, oculto);
+  // Aviso rojo si la revisión encuentra algo importante (cerca del viaje o durante).
+  if (!oculto) html += revision.htmlAviso(e);
 
   if (oculto) {
     // Sorpresa: solo se ve la lista de cosas (sin ideas, igual que en el iPhone).
@@ -117,6 +155,10 @@ export const acciones = {
   ...gastos.acciones,
   ...opciones.acciones,
   ...retos.acciones,
+  ...revision.acciones,
+  ...yAhoraQue.acciones,
+  ...necesito.acciones,
+  ...paradas.acciones,
 
   editarEscapada(el) {
     const e = buscarEscapada(el.dataset.id);

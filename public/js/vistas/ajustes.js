@@ -11,6 +11,7 @@ import { esc, recortado, fechaMedia, fechaLarga, hora } from '../util.js';
 import { confirmar, aviso } from '../ui.js';
 import { htmlSolicitudes } from './comunes.js';
 import { divisas, actualizarDivisas } from '../divisas.js';
+import { ETIQUETAS_DGT, CLAVE_ETIQUETA, etiquetaActual } from '../zonasTrafico.js';
 
 function textoEstado() {
   if (!navigator.onLine) return ['var(--naranja)', 'Sin conexión: los cambios se guardan aquí y se suben al volver.'];
@@ -42,6 +43,17 @@ export function pintar() {
       </div>
     </div>
     <p class="nota">Os avisa en Próximas cuando falte poco, para planear una escapada.</p>
+
+    <h2>Vuestro coche</h2>
+    <div class="lista">
+      <div class="fila">
+        <div class="cuerpo"><label for="aj-etiqueta">Etiqueta de la DGT</label></div>
+        <select id="aj-etiqueta" class="estrecho" data-cambio="guardarEtiqueta" style="width:auto">
+          ${ETIQUETAS_DGT.map(([v, t]) => `<option value="${v}" ${etiquetaActual() === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+    <p class="nota">Para avisaros de las zonas de bajas emisiones (ZBE) cuando vais en vuestro coche. Está en la pegatina del parabrisas o en la web de la DGT con la matrícula. Se guarda solo en este navegador.</p>
 
     <h2>Este navegador</h2>
     <div class="lista">
@@ -134,6 +146,10 @@ export const acciones = {
   },
   cambiarCierre(el) {
     cambiarCierre(el.checked);
+  },
+  guardarEtiqueta(el) {
+    try { localStorage.setItem(CLAVE_ETIQUETA, el.value); } catch { /* lleno */ }
+    aviso('Etiqueta guardada');
   },
   quitarAcceso(el) {
     const a = nube.datos.accesos.find((x) => x.id === el.dataset.id);

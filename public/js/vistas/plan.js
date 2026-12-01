@@ -136,6 +136,26 @@ function htmlMapaDia(e, dia, planes) {
     <p class="nota">Los números siguen el orden del plan. Los sitios los sitúa el iPhone buscando su nombre; los planes sin sitio no salen.</p>`;
 }
 
+/** Botones del día de hoy: «¿Y ahora qué?» y «Necesito…» (yAhoraQue.js y necesito.js). */
+function htmlHerramientasHoy(e) {
+  const ruta = `#/e/${encodeURIComponent(e.id)}`;
+  const cosas = [['bano', '🚻', 'Baño'], ['farmacia', '💊', 'Farmacia'], ['cajero', '🏧', 'Cajero'], ['supermercado', '🛒', 'Súper'], ['consigna', '🧳', 'Consigna']];
+  return `
+    <div class="lista" style="margin-bottom:10px">
+      <a class="fila pulsable" href="${ruta}/yahoraque" style="color:inherit;text-decoration:none">
+        <div class="icono" style="font-size:24px">🎲</div>
+        <div class="cuerpo"><div class="titulo" style="font-weight:700">¿Y ahora qué?</div>
+          <div class="sub">Sitios cerca de vosotros que no tenéis ni en la lista ni en el plan</div></div>
+        <div class="derecha">›</div>
+      </a>
+      <div class="fila" style="display:block">
+        <div class="titulo" style="font-weight:700;margin-bottom:6px">Necesito…</div>
+        <div class="botones-necesito">${cosas.map(([id, emoji, texto]) =>
+          `<a href="${ruta}/necesito/${id}"><span>${emoji}</span>${texto}</a>`).join('')}</div>
+      </div>
+    </div>`;
+}
+
 export function pintar(e) {
   cargarFestivos(e);
   const actividades = actividadesDe(e.id);
@@ -150,6 +170,8 @@ export function pintar(e) {
 
     html += `<h2>Día ${dia} · ${esc(fechaLarga(fecha))} ${dia === hoy ? '<span class="chip verde">Hoy</span>' : ''}
       ${planes.length ? `<span style="float:right;text-transform:none">${hechos}/${planes.length}</span>` : ''}</h2>`;
+    // Hoy: «¿Y ahora qué?» y «Necesito…» (4ª tanda), como en el iPhone.
+    if (dia === hoy) html += htmlHerramientasHoy(e);
     html += '<div class="lista">';
     // Festivo en el destino ese día (festivos.js), como en el iPhone.
     const festivo = festivoDe(e.paisCodigo, fecha);

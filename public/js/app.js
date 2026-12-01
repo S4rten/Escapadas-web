@@ -4,6 +4,7 @@
 //   #/recuerdos        Escapadas ya vividas
 //   #/ajustes          Ajustes
 //   #/e/{id}/{pestaña} Detalle de una escapada (plan, reservas, opciones, lista, gastos, retos, recuerdo)
+//                      y sus herramientas (revision, yahoraque, necesito/{cosa}, paradas)
 //   #/deseos           Wishlist
 //   #/huchas           Huchas · #/hucha/{id} una hucha
 //   #/fechas           Fechas especiales
@@ -82,7 +83,7 @@ function pintar() {
   } else if (!sesion.estaConfigurada) {
     html = bienvenida.pintar();
   } else if (partes[0] === 'e' && partes[1]) {
-    html = detalle.pintar(partes[1], partes[2] || 'plan');
+    html = detalle.pintar(partes[1], partes[2] || 'plan', partes[3]);
   } else if (partes[0] === 'ajustes') {
     html = ajustes.pintar();
   } else if (partes[0] === 'recuerdos') {
@@ -163,7 +164,10 @@ document.addEventListener('keydown', (ev) => {
 let rutaAnterior = location.hash;
 window.addEventListener('hashchange', () => {
   // Al cambiar de pantalla se sube arriba; al cambiar de pestaña del viaje, no.
-  const misma = rutaAnterior.split('/').slice(0, 3).join('/') === location.hash.split('/').slice(0, 3).join('/');
+  // Las herramientas del viaje (revisión, ¿y ahora qué?, necesito, paradas) son pantallas nuevas.
+  const herramienta = (h) => ['revision', 'yahoraque', 'necesito', 'paradas'].includes(h.split('/')[3]);
+  const misma = rutaAnterior.split('/').slice(0, 3).join('/') === location.hash.split('/').slice(0, 3).join('/')
+    && herramienta(rutaAnterior) === herramienta(location.hash);
   rutaAnterior = location.hash;
   const modal = document.getElementById('modal');
   if (modal.open) modal.close();

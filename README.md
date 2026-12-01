@@ -41,6 +41,18 @@ No necesita compilarse: son archivos HTML, CSS y JavaScript dentro de `public/`.
 - **Regalos típicos** (Lista › Regalos): «💡 Típico de…», para dárselo a alguien o apuntarlo como regalo.
 - **Retos** (pestaña del viaje): reto sorpresa del día (el mismo que en los iPhones) y 10 retos sugeridos cada vez, con sitios reales cerca del destino.
 
+## 4ª tanda
+
+Botones nuevos arriba en cada escapada (y en el Plan del día de hoy):
+
+- **🩺 Revisión del viaje**: repasa todo lo apuntado. Noches sin alojamiento, dos hoteles a la vez, escalas justas, planes que chocan con un vuelo o son a la vez, lluvia con planes al aire libre (Open-Meteo), planes de noche, festivos, días vacíos, billetes sin guardar, checklist, presupuesto, regalos y coche de alquiler. Si hay algo importante y falta menos de un mes, sale un aviso rojo en la ficha. Cada aviso se puede ignorar (solo en ese navegador). Los horarios de apertura de los sitios solo los revisa el iPhone.
+- **Zonas para el coche** (dentro de la revisión, si vais en coche): ZTL de Italia, zonas de bajas emisiones y viñetas o peajes del país. Mira en OpenStreetMap si el centro, el hotel o la oficina del coche están dentro (puede tardar un minuto). La etiqueta de la DGT de vuestro coche va en Ajustes › Vuestro coche.
+- **🎲 ¿Y ahora qué?**: sitios cerca que no tenéis ni en ideas, ni en el plan, ni en las entradas, ordenados según la hora, la lluvia y la distancia, con ruleta «Sorpréndeme», «Al plan de hoy» y «A ideas».
+- **🆘 Necesito…**: baño, farmacia, cajero, súper o consigna más cercanos, con botón para buscar lo mismo en Google Maps.
+- **🚗 Paradas por el camino** (si vais en coche): ruta desde donde estáis o desde una dirección guardada, y sitios con historia cerca de la carretera, en ideas o en el plan.
+
+Para «aquí», el navegador pide permiso de ubicación la primera vez. Se usan servicios gratis y sin clave: OpenStreetMap (Nominatim y Overpass), OSRM (rutas), Wikipedia y Open-Meteo. A Nominatim se le envía el texto que buscáis y la dirección del hotel para situarlo en el mapa (como hace el iPhone con Apple Maps).
+
 ## Puesta en marcha (una sola vez)
 
 ### 1. Crear la «app web» en Firebase
