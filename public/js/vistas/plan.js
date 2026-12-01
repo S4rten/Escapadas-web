@@ -1,0 +1,193 @@
+// ============================================================================
+// PLAN: los planes de cada día, con los vuelos, trenes, hoteles, entradas y
+// coches de ese día en la misma línea del tiempo (como VistaPlan.swift).
+// ============================================================================
+
+import {
+  nube, actividadesDe, vuelosDe, trenesDe, alojamientosDe, entradasDe, cochesDe,
+  guardar, cambiar, quitarCampos, borrar
+} from '../nube.js';
+import { esc, hora, fechaLarga, diaSemana, recortado, combinando, enlaceSeguro, urlMapa } from '../util.js';
+import { totalDias, fechaParaDia, diaDelViaje, nuevaActividad, tipoEntrada, nombreEntrada } from '../modelos.js';
+import { abrirFormulario, confirmar } from '../ui.js';
+import { ordenPlan } from './proximas.js';
+
+/** Vuelos, trenes, hoteles, entradas y coches de un día (solo para ver; se editan en Reservas). */
+function eventosReservas(e, dia) {
+  const lista = [];
+  const delDia = (f) => f && diaDelViaje(e, f) === dia;
+  for (const v of vuelosDe(e.id)) {
+    if (delDia(v.fechaHoraSalida)) {
+      lista.push({
+        minutos: v.fechaHoraSalida.getHours() * 60 + v.fechaHoraSalida.getMinutes(),
+        hora: hora(v.fechaHoraSalida, v.zonaSalida), icono: '✈️',
+        titulo: `Vuelo ${v.origen} → ${v.destino}`,
+        sub: [v.aerolinea, v.numeroVuelo, v.terminalPuerta && `Terminal/puerta ${v.terminalPuerta}`].filter(Boolean).join(' · ')
+      });
+    }
+  }
+  for (const t of trenesDe(e.id)) {
+    if (delDia(t.fechaHoraSalida)) {
+      lista.push({
+        minutos: t.fechaHoraSalida.getHours() * 60 + t.fechaHoraSalida.getMinutes(),
+        hora: hora(t.fechaHoraSalida), icono: '🚂',
+        titulo: `Tren ${t.estacionOrigen} → ${t.estacionDestino}`,
+        sub: [t.operadora, t.localizador && `Localizador ${t.localizador}`].filter(Boolean).join(' · ')
+      });
+    }
+  }
+  for (const a of alojamientosDe(e.id)) {
+    if (delDia(a.entrada)) {
+      lista.push({ minutos: a.entrada.getHours() * 60 + a.entrada.getMinutes(), hora: hora(a.entrada), icono: '🛏️', titulo: `Entrada: ${a.nombre || 'alojamiento'}`, sub: a.direccion || '', mapa: a.direccion });
+    }
+    if (delDia(a.salida)) {
+      lista.push({ minutos: a.salida.getHours() * 60 + a.salida.getMinutes(), hora: hora(a.salida), icono: '🧳', titulo: `Salida: ${a.nombre || 'alojamiento'}`, sub: '' });
+    }
+  }
+  for (const en of entradasDe(e.id)) {
+    if (en.conFecha && delDia(en.fecha)) {
+      lista.push({
+        minutos: en.conHora ? en.fecha.getHours() * 60 + en.fecha.getMinutes() : 9999,
+        hora: en.conHora ? hora(en.fecha) : '', icono: tipoEntrada(en.tipo)[1],
+        titulo: nombreEntrada(en), sub: en.direccion || '', mapa: en.direccion
+      });
+    }
+  }
+  for (const c of cochesDe(e.id)) {
+    if (delDia(c.recogida)) {
+      lista.push({ minutos: c.recogida.getHours() * 60 + c.recogida.getMinutes(), hora: hora(c.recogida), icono: '🚗', titulo: `Recoger el coche${c.empresa ? ` (${c.empresa})` : ''}`, sub: c.lugarRecogida || '' });
+    }
+    if (delDia(c.devolucion)) {
+      lista.push({ minutos: c.devolucion.getHours() * 60 + c.devolucion.getMinutes(), hora: hora(c.devolucion), icono: '🔑', titulo: `Devolver el coche${c.empresa ? ` (${c.empresa})` : ''}`, sub: c.mismoSitio ? (c.lugarRecogida || '') : (c.lugarDevolucion || '') });
+    }
+  }
+  return lista;
+}
+
+function filaActividad(a) {
+  const url = enlaceSeguro(a.urlSitio);
+  const sitio = a.direccion || '';
+  const etiquetaHora = a.todoElDia ? 'Todo el día' : a.hora ? hora(a.hora) : '';
+  const valoracion = a.estrellas > 0 ? ` · ${'★'.repeat(a.estrellas)}` : '';
+  return `
+    <div class="fila ${a.completada ? 'hecha' : ''}">
+      <input type="checkbox" ${a.completada ? 'checked' : ''} data-cambio="planHecho" data-id="${esc(a.id)}" title="Hecho">
+      <div class="cuerpo pulsable" data-accion="planEditar" data-id="${esc(a.id)}" style="cursor:pointer">
+        <div class="titulo">${esc(a.nombreSitio || 'Plan sin nombre')}</div>
+        <div class="sub">${esc(etiquetaHora)}${etiquetaHora && sitio ? ' · ' : ''}${esc(sitio)}${valoracion}</div>
+      </div>
+      ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="Abrir enlace">🔗</a>` : ''}
+      ${a.latitud != null && a.longitud != null
+        ? `<a href="${esc(urlMapa(`${a.latitud},${a.longitud}`))}" target="_blank" rel="noopener noreferrer" title="Ver en el mapa">📍</a>`
+        : ''}
+    </div>`;
+}
+
+function filaReserva(r) {
+  return `
+    <div class="fila">
+      <div class="icono">${esc(r.icono)}</div>
+      <div class="cuerpo">
+        <div class="titulo">${esc(r.titulo)}</div>
+        <div class="sub">${esc(r.hora)}${r.hora && r.sub ? ' · ' : ''}${esc(r.sub)}</div>
+      </div>
+      ${r.mapa ? `<a href="${esc(urlMapa(r.mapa))}" target="_blank" rel="noopener noreferrer" title="Ver en el mapa">📍</a>` : ''}
+    </div>`;
+}
+
+export function pintar(e) {
+  const actividades = actividadesDe(e.id);
+  const dias = totalDias(e);
+  const hoy = diaDelViaje(e, new Date());
+  let html = '';
+  for (let dia = 1; dia <= dias; dia++) {
+    const fecha = fechaParaDia(e, dia);
+    const planes = actividades.filter((a) => a.dia === dia).sort(ordenPlan);
+    const reservas = eventosReservas(e, dia).sort((a, b) => a.minutos - b.minutos);
+    const hechos = planes.filter((a) => a.completada).length;
+
+    html += `<h2>Día ${dia} · ${esc(fechaLarga(fecha))} ${dia === hoy ? '<span class="chip verde">Hoy</span>' : ''}
+      ${planes.length ? `<span style="float:right;text-transform:none">${hechos}/${planes.length}</span>` : ''}</h2>`;
+    html += '<div class="lista">';
+    html += reservas.map(filaReserva).join('');
+    html += planes.map(filaActividad).join('');
+    html += `
+      <div class="fila">
+        <div class="en-linea" style="flex:1">
+          <input type="text" id="plan-nuevo-${dia}" data-conservar placeholder="Añadir un plan…" data-enter="planAnadir" data-dia="${dia}" data-escapada="${esc(e.id)}">
+          <button class="mini" data-accion="planAnadir" data-dia="${dia}" data-escapada="${esc(e.id)}">Añadir</button>
+        </div>
+      </div>`;
+    html += '</div>';
+  }
+  // Planes de días que ya no existen (si se acortó el viaje).
+  const fuera = actividades.filter((a) => a.dia < 1 || a.dia > dias);
+  if (fuera.length) {
+    html += `<h2>Fuera de las fechas del viaje</h2><div class="lista">${fuera.map(filaActividad).join('')}</div>
+      <p class="nota">Estos planes son de días que ya no están en el viaje. Tócalos para pasarlos a otro día.</p>`;
+  }
+  return html;
+}
+
+// ----- Formulario de un plan -----------------------------------------------------------
+
+function abrirPlan(a, e) {
+  const opcionesDia = [];
+  for (let d = 1; d <= totalDias(e); d++) opcionesDia.push([String(d), `Día ${d} · ${diaSemana(fechaParaDia(e, d))}`]);
+  if (a.dia < 1 || a.dia > totalDias(e)) opcionesDia.unshift([String(a.dia), `Día ${a.dia} (fuera del viaje)`]);
+
+  abrirFormulario({
+    titulo: 'Plan',
+    campos: [
+      { id: 'nombreSitio', etiqueta: 'Qué', tipo: 'texto', valor: a.nombreSitio },
+      { id: 'dia', etiqueta: 'Día', tipo: 'select', valor: String(a.dia), opciones: opcionesDia },
+      { id: 'todoElDia', etiqueta: 'Ocupa todo el día', tipo: 'check', valor: a.todoElDia },
+      { id: 'hora', etiqueta: 'Hora (opcional)', tipo: 'hora', valor: a.hora || '', si: (v) => !v.todoElDia },
+      { id: 'urlSitio', etiqueta: 'Enlace (web, reserva, Google Maps…)', tipo: 'url', valor: a.urlSitio },
+      { id: 'completada', etiqueta: 'Hecho', tipo: 'check', valor: a.completada }
+    ],
+    alGuardar(v) {
+      if (!v.nombreSitio) return 'Escribe qué vais a hacer.';
+      const dia = Number(v.dia);
+      const campos = {
+        nombreSitio: v.nombreSitio, dia, todoElDia: v.todoElDia,
+        urlSitio: v.urlSitio || '', completada: v.completada
+      };
+      if (dia !== a.dia) campos.grupoDias = '';
+      if (!v.todoElDia && v.hora) {
+        const [hh, mm] = v.hora.split(':').map(Number);
+        const h = new Date(); h.setHours(hh, mm, 0, 0);
+        campos.hora = combinando(fechaParaDia(e, dia), h);
+        cambiar('actividades', a.id, campos);
+      } else {
+        cambiar('actividades', a.id, campos);
+        if (a.hora) quitarCampos('actividades', a.id, ['hora']);
+      }
+    },
+    alBorrar() {
+      if (!confirmar(`¿Borrar «${a.nombreSitio}» del plan?`)) return false;
+      borrar('actividades', a.id);
+    },
+    textoBorrar: 'Borrar plan'
+  });
+}
+
+export const acciones = {
+  planAnadir(el) {
+    const dia = Number(el.dataset.dia);
+    const input = document.getElementById(`plan-nuevo-${dia}`);
+    const texto = recortado(input?.value);
+    if (!texto) return input?.focus();
+    guardar('actividades', nuevaActividad(el.dataset.escapada, dia, texto));
+    input.value = '';
+    input.focus();
+  },
+  planHecho(el) {
+    cambiar('actividades', el.dataset.id, { completada: el.checked });
+  },
+  planEditar(el) {
+    const a = nube.datos.actividades.find((x) => x.id === el.dataset.id);
+    const e = a && nube.datos.escapadas.find((x) => x.id === a.escapadaId);
+    if (a && e) abrirPlan(a, e);
+  }
+};
