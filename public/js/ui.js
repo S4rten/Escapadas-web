@@ -27,7 +27,14 @@ export const confirmar = (texto) => window.confirm(texto);
 function htmlCampo(c) {
   const id = `f-${c.id}`;
   const ph = c.placeholder ? ` placeholder="${esc(c.placeholder)}"` : '';
-  const ayuda = c.ayuda ? `<div class="ayuda">${esc(c.ayuda)}</div>` : '';
+  let ayuda = c.ayuda ? `<div class="ayuda">${esc(c.ayuda)}</div>` : '';
+  // Ayuda que cambia según lo elegido (por ejemplo, el consejo del combustible).
+  if (c.ayudaDe) ayuda += `<div class="ayuda" data-ayuda-de="${esc(c.id)}"></div>`;
+  // Sugerencias al escribir (por ejemplo, las personas de otros viajes).
+  const lista = c.sugerencias?.length
+    ? ` list="dl-${esc(c.id)}"` : '';
+  const datalist = c.sugerencias?.length
+    ? `<datalist id="dl-${esc(c.id)}">${c.sugerencias.map((s) => `<option value="${esc(s)}"></option>`).join('')}</datalist>` : '';
   let control = '';
   switch (c.tipo) {
     case 'check':
@@ -55,7 +62,7 @@ function htmlCampo(c) {
       control = `<input type="datetime-local" id="${id}" value="${aInputFechaHora(c.valor, c.zona)}">`;
       break;
     default:
-      control = `<input type="${c.tipo === 'url' ? 'url' : 'text'}" id="${id}" value="${esc(c.valor ?? '')}"${ph}>`;
+      control = `<input type="${c.tipo === 'url' ? 'url' : 'text'}" id="${id}" value="${esc(c.valor ?? '')}"${ph}${lista}>${datalist}`;
   }
   return `<div class="campo" data-campo="${esc(c.id)}"><label for="${id}">${esc(c.etiqueta)}</label>${control}${ayuda}</div>`;
 }
@@ -109,6 +116,10 @@ export function abrirFormulario({ titulo, campos, textoGuardar = 'Guardar', alGu
   const refrescar = () => {
     const v = valores();
     for (const c of campos) {
+      if (c.ayudaDe) {
+        const caja = m.querySelector(`[data-ayuda-de="${c.id}"]`);
+        if (caja) caja.textContent = c.ayudaDe(v) || '';
+      }
       if (!c.si) continue;
       const ver = c.si(v);
       m.querySelectorAll(`[data-campo="${c.id}"], [data-campo-ayuda="${c.id}"]`).forEach((el) => { el.hidden = !ver; });

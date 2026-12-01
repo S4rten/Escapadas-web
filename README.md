@@ -13,11 +13,21 @@ No necesita compilarse: son archivos HTML, CSS y JavaScript dentro de `public/`.
 - Recuerdos: escapadas ya vividas con su valoración.
 - Detalle de cada escapada:
   - **Plan**: planes por día (con hora, todo el día, enlace, hecho), junto a los vuelos, trenes, hoteles, entradas y coches de ese día.
-  - **Reservas**: vuelos, trenes, alojamientos y entradas (añadir, editar y borrar). Los coches se ven, pero se editan en el iPhone.
+  - **Reservas**: vuelos, trenes, alojamientos y entradas (añadir, editar y borrar).
   - **Lista**: ideas con 👍/👎 y «pasar al Plan»; maleta y tareas para uno o para los dos.
   - **Gastos**: total, presupuesto, quién debe a quién, gastos en otras divisas y saldar cuentas.
   - **Recuerdo**: valoración, momento favorito y recuerdo.
 - Ajustes: nombre, código, miembros, cerrar el espacio, dejar entrar o quitar dispositivos, tasas de cambio y salir.
+
+## 2ª tanda
+
+- **Deseos** (pestaña de arriba): wishlist con 👍/👎, filtros por tipo, «Sorpréndeme» (sorteo con más papeletas para lo que más os apetece), convertir en escapada, cumplidos, y aviso de «Planeado» o «Ya lo vivisteis». El iPhone sigue localizando cada lugar en el mapa.
+- **Hucha** (tarjeta en Próximas): objetivo, meter y sacar dinero, quién ha puesto qué, cuánto hace falta al mes y cuándo llegaréis.
+- **Fechas especiales** (Ajustes): aniversarios y cumpleaños, con aviso en Próximas y «Planear una escapada para esa fecha».
+- **Opciones** (pestaña del viaje): candidatos con precio y votos, la más barata, elegir, pasar a Reservas con su precio o al Plan.
+- **Retos** (pestaña del viaje): retos de fotos, sugeridos, subir la foto (comprimida a menos de 750 KB, como en el iPhone), verla, descargarla o quitarla.
+- **Regalos y encargos** (pestaña Lista): para quién, comprado, presupuesto, encargos que os pagan y «los mismos que la última vez».
+- **Reservas**: ahora con precio por persona (va a Gastos, como en el iPhone) y coches de alquiler editables, con las horas propuestas según los vuelos.
 
 ## Puesta en marcha (una sola vez)
 

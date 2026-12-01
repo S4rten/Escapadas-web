@@ -311,8 +311,25 @@ dialog .pie { padding: 0 16px 16px; }
 
 .codigo { font: 700 20px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .04em; user-select: all; }
 
+/* ----- 2ª tanda: retos, deseos, hucha… ---------------------------------- */
+
+.miniatura-reto {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 8px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+details > summary { list-style: none; }
+details > summary::-webkit-details-marker { display: none; }
+
+.acciones button.mini.principal { color: #fff; }
+
 @media (max-width: 520px) {
   main { padding: 12px 12px 96px; }
-  #barra nav a { padding: 6px 9px; font-size: 14px; }
+  #barra nav a { padding: 6px 8px; font-size: 14px; }
+  #barra .texto-marca { display: none; }
   .cuenta-atras .numero { font-size: 40px; }
 }

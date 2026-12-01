@@ -5,10 +5,12 @@
 
 import { nube, ideasDe, checklistDe, guardar, cambiar, borrar, votar, nombreDe, actividadesDe } from '../nube.js';
 import { sesion } from '../sesion.js';
-import { esc, recortado, enlaceSeguro, diaSemana } from '../util.js';
-import { nuevaIdea, nuevoItemChecklist, puntuacion, nuevaActividad, totalDias, fechaParaDia, diaDelViaje } from '../modelos.js';
-import { abrirFormulario, confirmar, elegir, aviso } from '../ui.js';
+import { esc, recortado, enlaceSeguro } from '../util.js';
+import { nuevaIdea, nuevoItemChecklist, puntuacion } from '../modelos.js';
+import { abrirFormulario, confirmar } from '../ui.js';
 import { vacio } from './comunes.js';
+import { pasarAlPlan } from './plan.js';
+import * as regalos from './regalos.js';
 
 function pintarIdeas(e) {
   const ideas = ideasDe(e.id).sort((a, b) => puntuacion(b.votos) - puntuacion(a.votos));
@@ -77,12 +79,14 @@ function pintarChecklist(e) {
 }
 
 export function pintar(e, conIdeas) {
-  return (conIdeas ? pintarIdeas(e) : '') + pintarChecklist(e);
+  // Con la sorpresa oculta solo se ve la maleta (igual que en el iPhone).
+  return (conIdeas ? pintarIdeas(e) : '') + pintarChecklist(e) + (conIdeas ? regalos.pintar(e) : '');
 }
 
 // ----- Acciones ------------------------------------------------------------------------------
 
 export const acciones = {
+  ...regalos.acciones,
   anadirIdea(el) {
     const input = document.getElementById('idea-nueva');
     const texto = recortado(input?.value);
@@ -131,32 +135,11 @@ export const acciones = {
     });
   },
 
-  async ideaAlPlan(el) {
+  ideaAlPlan(el) {
     const i = nube.datos.ideas.find((x) => x.id === el.dataset.id);
     const e = i && nube.datos.escapadas.find((x) => x.id === i.escapadaId);
     if (!i || !e) return;
-    const existente = actividadesDe(e.id).find((a) => a.nombreSitio.trim().toLowerCase() === i.texto.trim().toLowerCase());
-    const hoy = diaDelViaje(e, new Date());
-    const opciones = [];
-    for (let d = 1; d <= totalDias(e); d++) {
-      opciones.push({ texto: `Día ${d} · ${diaSemana(fechaParaDia(e, d))}${hoy === d ? ' (hoy)' : ''}${existente?.dia === d ? ' ✓' : ''}`, valor: d });
-    }
-    const dia = await elegir({ titulo: '¿Qué día?', mensaje: `«${i.texto}» pasará al Plan de ese día.`, opciones });
-    if (!dia) return;
-    if (existente) {
-      if (existente.dia !== dia) cambiar('actividades', existente.id, { dia, grupoDias: '' });
-    } else {
-      const a = nuevaActividad(e.id, dia, i.texto);
-      a.urlSitio = i.enlace || '';
-      if (i.latitud != null && i.longitud != null) {
-        a.latitud = i.latitud;
-        a.longitud = i.longitud;
-        a.ubicacionBuscada = true;
-        a.direccion = i.direccion || '';
-      }
-      guardar('actividades', a);
-    }
-    aviso(`📅 Al Plan del día ${dia}`);
+    pasarAlPlan(e, { texto: i.texto, enlace: i.enlace, latitud: i.latitud, longitud: i.longitud, direccion: i.direccion });
   },
 
   anadirItem(el) {

@@ -10,6 +10,8 @@ import {
 } from '../modelos.js';
 import { htmlPedirEntrada, htmlSolicitudes, abrirFormularioEscapada, textoFechas } from './comunes.js';
 import { pedirEntrada, cancelarPeticion } from '../nube.js';
+import * as fechas from './fechas.js';
+import * as hucha from './hucha.js';
 
 const enlace = (e) => `#/e/${encodeURIComponent(e.id)}/plan`;
 
@@ -100,6 +102,8 @@ export function pintar() {
     </div>`;
   html += avisos();
   if (enCurso) html += tarjetaHoy(enCurso);
+  // Aniversario o cumpleaños cerca (fechas.js).
+  html += fechas.htmlTarjeta();
 
   if (restantes.length) {
     html += tarjetaCuentaAtras(restantes[0]);
@@ -116,6 +120,8 @@ export function pintar() {
         <button class="principal" data-accion="nuevaEscapada">Crear primer plan</button>
       </div>`;
   }
+  // Hucha común para la próxima escapada (hucha.js).
+  if (nube.escapadasCargadas) html += hucha.htmlTarjeta();
   html += novedades();
   return html;
 }

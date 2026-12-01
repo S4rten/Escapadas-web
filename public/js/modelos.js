@@ -194,6 +194,240 @@ export function describir(coleccion, v, dineroTxt) {
     case 'actividades': return ['📍', `añadió un plan: ${v.nombreSitio}`, v.escapadaId];
     case 'ideas': return ['💡', `propuso una idea: ${v.texto}`, v.escapadaId];
     case 'pagos': return ['🤝', `registró un pago de ${dineroTxt(v.importe)}`, v.escapadaId];
+    case 'coches': return ['🚗', `añadió un coche de alquiler${v.empresa ? `: ${v.empresa}` : ''}`, v.escapadaId];
+    case 'regalos': return ['🎁', `apuntó ${v.esEncargo ? 'un encargo' : 'un regalo'} para ${v.paraQuien}`, v.escapadaId];
+    case 'retos': return ['📸', `añadió un reto: ${v.texto}`, v.escapadaId];
+    case 'fechasEspeciales': return ['💝', `añadió la fecha especial ${v.emoji} ${v.titulo}`, ''];
+    case 'deseos': return ['⭐️', `añadió a la wishlist: ${v.titulo}`, ''];
+    case 'opciones': return ['⚖️', `propuso una opción: ${v.titulo}${v.precio > 0 ? ` (${dineroTxt(v.precio)})` : ''}`, v.escapadaId];
+    case 'huchas': return ['🐷', `creó la hucha ${v.emoji} ${v.titulo}`, ''];
+    case 'aportaciones':
+      return v.importe >= 0
+        ? ['🐷', `metió ${dineroTxt(v.importe)} en la hucha`, '']
+        : ['🐷', `sacó ${dineroTxt(-v.importe)} de la hucha`, ''];
     default: return null;
   }
+}
+
+// ============================================================================
+// 2ª TANDA: fechas especiales, hucha, deseos, opciones, retos, regalos y coches
+// ============================================================================
+
+/** Texto sin tildes ni mayúsculas, para comparar nombres ("Málaga" = "malaga"). */
+export function normalizarTexto(t) {
+  return String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+/** Distancia en km entre dos puntos. */
+export function distanciaKm(lat1, lon1, lat2, lon2) {
+  const rad = (g) => (g * Math.PI) / 180;
+  const a = Math.sin(rad(lat2 - lat1) / 2) ** 2
+    + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lon2 - lon1) / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+// ----- Fechas especiales ---------------------------------------------------------
+
+export const EMOJIS_FECHA = ['💍', '❤️', '🎂', '🥂', '🏠', '💋', '🐶', '✨', '🎉', '🌹'];
+
+export function nuevaFechaEspecial(miId) {
+  const f = new Date(); f.setHours(12, 0, 0, 0);
+  return { id: nuevoId(), titulo: '', emoji: '💍', fecha: f, anual: true, creadaPorId: miId };
+}
+
+/** Próxima vez que toca (hoy incluido). null si no es anual y ya pasó. */
+export function proximaOcurrencia(f, hoy = new Date()) {
+  const inicioHoy = inicioDelDia(hoy);
+  if (!f.anual) {
+    const dia = inicioDelDia(f.fecha);
+    return dia >= inicioHoy ? dia : null;
+  }
+  const mes = f.fecha.getMonth();
+  const dia = f.fecha.getDate();
+  let proxima = new Date(inicioHoy.getFullYear(), mes, dia);
+  if (proxima < inicioHoy) proxima = new Date(inicioHoy.getFullYear() + 1, mes, dia);
+  return proxima;
+}
+
+export function diasHastaFecha(f, hoy = new Date()) {
+  const p = proximaOcurrencia(f, hoy);
+  return p ? diasEntre(hoy, p) : null;
+}
+
+/** Años que se cumplen la próxima vez (solo si es anual y la fecha es pasada). */
+export function anosQueSeCumplen(f, hoy = new Date()) {
+  if (!f.anual) return null;
+  const p = proximaOcurrencia(f, hoy);
+  if (!p) return null;
+  const anos = p.getFullYear() - f.fecha.getFullYear();
+  return anos > 0 ? anos : null;
+}
+
+export function fechasEspecialesOrdenadas(lista) {
+  const clave = (f) => diasHastaFecha(f) ?? Number.MAX_SAFE_INTEGER;
+  return [...lista].sort((a, b) => clave(a) - clave(b));
+}
+
+// ----- Hucha ------------------------------------------------------------------------
+
+export const EMOJIS_HUCHA = ['🐷', '✈️', '🏝️', '🗼', '🏔️', '🍣', '🎢', '💍'];
+
+export function nuevaHucha(miId) {
+  return { id: nuevoId(), titulo: '', emoji: '🐷', objetivo: 0, creadaPorId: miId, creadaEn: new Date(), cerrada: false };
+}
+
+export function nuevaAportacion(huchaId, autorId, importe, nota) {
+  return { id: nuevoId(), huchaId, autorId, importe, nota, fecha: new Date() };
+}
+
+/** Igual que ResumenHucha del iPhone: progreso, fecha estimada y lo que hace falta al mes. */
+export function resumenHucha(h, aportaciones) {
+  const ahorrado = aportaciones.reduce((t, a) => t + (a.importe || 0), 0);
+  const objetivo = h.objetivo || 0;
+  const falta = Math.max(0, objetivo - ahorrado);
+  let fechaEstimada = null;
+  if (falta > 0 && ahorrado > 0 && aportaciones.length) {
+    const primera = Math.min(...aportaciones.map((a) => a.fecha.getTime()));
+    const dias = Math.max(14, (Date.now() - primera) / 86400000);
+    const porDia = ahorrado / dias;
+    if (porDia > 0) fechaEstimada = new Date(Date.now() + (falta / porDia) * 86400000);
+  }
+  let porMesNecesario = null;
+  if (falta > 0 && h.fechaObjetivo && h.fechaObjetivo > new Date()) {
+    const meses = Math.max(1, (h.fechaObjetivo - Date.now()) / (30.44 * 86400000));
+    porMesNecesario = falta / meses;
+  }
+  return {
+    ahorrado, objetivo, falta, fechaEstimada, porMesNecesario,
+    progreso: objetivo > 0 ? Math.min(1, Math.max(0, ahorrado / objetivo)) : 0,
+    conseguido: objetivo > 0 && ahorrado >= objetivo
+  };
+}
+
+// ----- Deseos (wishlist) ---------------------------------------------------------------
+
+export const CATEGORIAS_DESEO = [
+  ['destino', '🌍', 'Destino'],
+  ['experiencia', '✨', 'Experiencia'],
+  ['comida', '🍽️', 'Comida'],
+  ['aventura', '🧗', 'Aventura'],
+  ['relax', '🧖', 'Relax'],
+  ['otro', '💫', 'Otro']
+];
+
+export function categoriaDeseo(c) {
+  return CATEGORIAS_DESEO.find((x) => x[0] === c) || CATEGORIAS_DESEO[CATEGORIAS_DESEO.length - 1];
+}
+
+export function nuevoDeseo(miId, titulo, categoria = 'destino') {
+  return {
+    id: nuevoId(), titulo, lugar: '', notas: '', categoria, votos: { [miId]: 1 },
+    cumplido: false, creadoPorId: miId, creadoEn: new Date(),
+    paisCodigo: '', esPais: false, ubicacionBuscada: ''
+  };
+}
+
+/** El sitio del deseo: el lugar o, si es un destino sin lugar, el propio título. */
+export function textoUbicacionDeseo(d) {
+  const base = !(d.lugar || '').trim() && d.categoria === 'destino' ? d.titulo : d.lugar;
+  return (base || '').trim();
+}
+
+// ----- Opciones (comparador antes de reservar) --------------------------------------------
+
+export const TIPOS_OPCION = [
+  ['alojamiento', '🛏️', 'Alojamiento', 'Alojamiento'],
+  ['vuelo', '✈️', 'Vuelo', 'Vuelos'],
+  ['tren', '🚂', 'Tren', 'Trenes'],
+  ['coche', '🚗', 'Coche de alquiler', 'Coche de alquiler'],
+  ['actividad', '🎟️', 'Actividad o entrada', ''],
+  ['otro', '💫', 'Otro', '']
+];
+
+export function tipoOpcion(t) {
+  return TIPOS_OPCION.find((x) => x[0] === t) || TIPOS_OPCION[TIPOS_OPCION.length - 1];
+}
+
+export const vaAReservas = (tipo) => ['alojamiento', 'vuelo', 'tren', 'coche'].includes(tipo);
+
+export function nuevaOpcion(escapadaId, miId) {
+  return {
+    id: nuevoId(), escapadaId, tipo: 'alojamiento', titulo: '', precio: 0, enlace: '', notas: '',
+    votos: {}, elegida: false, creadoPorId: miId, creadoEn: new Date()
+  };
+}
+
+// ----- Retos de fotos -----------------------------------------------------------------------
+
+export const RETOS_SUGERIDOS = [
+  '🤳 Selfie con el monumento más famoso',
+  '🍽️ Selfie probando la comida típica',
+  '🌅 Foto del atardecer juntos',
+  '🗿 Imitad una estatua',
+  '🙋 Foto con alguien del lugar',
+  '🦘 Selfie saltando a la vez',
+  '☕️ El mejor café del viaje',
+  '🪧 Un cartel con un nombre gracioso',
+  '🌃 Foto nocturna de la ciudad',
+  '💋 Beso en el sitio más bonito'
+];
+
+export function nuevoReto(escapadaId, texto, miId) {
+  return { id: nuevoId(), escapadaId, texto, creadoPorId: miId, creadoEn: new Date(), completado: false, completadoPorId: '' };
+}
+
+/** Clave de la foto actual de un reto: cambia cada vez que se sube una nueva. */
+export function claveFoto(r) {
+  return `${r.id}-${Math.floor(((r.fotoEn || r.creadoEn || new Date()).getTime()) / 1000)}`;
+}
+
+// ----- Regalos y encargos ----------------------------------------------------------------------
+
+export function nuevoRegalo(escapadaId, miId) {
+  return {
+    id: nuevoId(), escapadaId, paraQuien: '', que: '', esEncargo: false, loPagan: false, pagado: false,
+    presupuesto: 0, precio: 0, comprado: false, compradoPorId: '', notas: '', creadoPorId: miId, creadoEn: new Date()
+  };
+}
+
+export const pendienteDeCobro = (r) => r.esEncargo && r.loPagan && r.comprado && !r.pagado;
+
+/** "Mamá, Laura y Pepe" (como mucho 4 nombres, sin repetir). */
+export function personasDeRegalos(lista) {
+  const vistas = new Set();
+  const nombres = [];
+  for (const r of lista) {
+    const nombre = (r.paraQuien || '').trim();
+    const clave = normalizarTexto(nombre);
+    if (clave && !vistas.has(clave)) {
+      vistas.add(clave);
+      nombres.push(nombre);
+    }
+  }
+  return nombres;
+}
+
+export function textoPersonas(lista) {
+  const nombres = personasDeRegalos(lista);
+  if (nombres.length > 4) return nombres.slice(0, 4).join(', ') + '…';
+  if (nombres.length <= 1) return nombres[0] || '';
+  return nombres.slice(0, -1).join(', ') + ' y ' + nombres[nombres.length - 1];
+}
+
+// ----- Coches de alquiler ------------------------------------------------------------------------
+
+export const POLITICAS_COMBUSTIBLE = [
+  ['lleno', 'Lleno / lleno', 'Se recoge lleno y hay que devolverlo lleno: si no, os cobran el combustible, normalmente bastante más caro.'],
+  ['mismoNivel', 'Mismo nivel', 'Hay que devolverlo con el mismo nivel: haced una foto al indicador al recogerlo.'],
+  ['prepago', 'Depósito prepagado', 'El depósito ya está pagado: no hace falta repostar al final (lo que sobre no se devuelve).'],
+  ['otra', 'Otra o no lo sé', '']
+];
+
+export function nuevoCoche(escapadaId, miId, recogida, devolucion) {
+  return {
+    id: nuevoId(), escapadaId, empresa: '', modelo: '', matricula: '',
+    recogida, lugarRecogida: '', devolucion, mismoSitio: true, lugarDevolucion: '',
+    combustible: 'lleno', seguro: '', localizador: '', urlReserva: '', notas: '',
+    creadoPorId: miId, creadoEn: new Date()
+  };
 }

@@ -33,6 +33,16 @@ export function pintar() {
         <div class="cuerpo">${esc(estado)}</div></div>
     </div>
 
+    <h2>Fechas especiales</h2>
+    <div class="lista">
+      <div class="fila pulsable" data-accion="abrir" data-href="#/fechas">
+        <div class="icono">💝</div>
+        <div class="cuerpo">Aniversarios, cumpleaños…</div>
+        <div class="derecha">${nube.datos.fechasEspeciales.length || ''} ›</div>
+      </div>
+    </div>
+    <p class="nota">Os avisa en Próximas cuando falte poco, para planear una escapada.</p>
+
     <h2>Este navegador</h2>
     <div class="lista">
       <div class="fila">

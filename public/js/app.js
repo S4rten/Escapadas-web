@@ -3,7 +3,10 @@
 //   #/                 Próximas
 //   #/recuerdos        Escapadas ya vividas
 //   #/ajustes          Ajustes
-//   #/e/{id}/{pestaña} Detalle de una escapada (plan, reservas, lista, gastos, recuerdo)
+//   #/e/{id}/{pestaña} Detalle de una escapada (plan, reservas, opciones, lista, gastos, retos, recuerdo)
+//   #/deseos           Wishlist
+//   #/huchas           Huchas · #/hucha/{id} una hucha
+//   #/fechas           Fechas especiales
 // ============================================================================
 
 import { nube, iniciar, conectar, alCambiar } from './nube.js';
@@ -13,10 +16,13 @@ import * as bienvenida from './vistas/bienvenida.js';
 import * as proximas from './vistas/proximas.js';
 import * as detalle from './vistas/detalle.js';
 import * as ajustes from './vistas/ajustes.js';
+import * as deseos from './vistas/deseos.js';
+import * as hucha from './vistas/hucha.js';
+import * as fechas from './vistas/fechas.js';
 
 import { accionesComunes } from './vistas/comunes.js';
 
-const vistas = [bienvenida, proximas, detalle, ajustes];
+const vistas = [bienvenida, proximas, detalle, ajustes, deseos, hucha, fechas];
 const acciones = Object.assign({}, accionesComunes, ...vistas.map((v) => v.acciones || {}));
 
 function rutaActual() {
@@ -47,12 +53,13 @@ function pintarBarra(partes) {
   barra.innerHTML = `
     <div class="dentro">
       <a class="marca" href="#/" title="${esc(texto)}" style="color:inherit">
-        <span class="punto" style="background:${color}"></span> ✈️ Escapadas
+        <span class="punto" style="background:${color}"></span> ✈️ <span class="texto-marca">Escapadas</span>
       </a>
       <nav>
-        <a href="#/" class="${seccion === '' || seccion === 'e' ? 'activa' : ''}">Próximas</a>
+        <a href="#/" class="${['', 'e', 'huchas', 'hucha'].includes(seccion) ? 'activa' : ''}">Próximas</a>
         <a href="#/recuerdos" class="${activa('recuerdos')}">Recuerdos</a>
-        <a href="#/ajustes" class="${activa('ajustes')}" title="Ajustes">⚙️</a>
+        <a href="#/deseos" class="${activa('deseos')}">Deseos</a>
+        <a href="#/ajustes" class="${['ajustes', 'fechas'].includes(seccion) ? 'activa' : ''}" title="Ajustes">⚙️</a>
       </nav>
     </div>`;
 }
@@ -75,6 +82,14 @@ function pintar() {
     html = ajustes.pintar();
   } else if (partes[0] === 'recuerdos') {
     html = proximas.pintarRecuerdos();
+  } else if (partes[0] === 'deseos') {
+    html = deseos.pintar();
+  } else if (partes[0] === 'huchas') {
+    html = hucha.pintarLista();
+  } else if (partes[0] === 'hucha' && partes[1]) {
+    html = hucha.pintarDetalle(partes[1]);
+  } else if (partes[0] === 'fechas') {
+    html = fechas.pintar();
   } else {
     html = proximas.pintar();
   }

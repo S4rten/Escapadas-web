@@ -3,7 +3,7 @@
 // otros dispositivos y el formulario de escapada.
 // ============================================================================
 
-import { nube, solicitudesPendientes, aceptarSolicitud, rechazarSolicitud, guardar, cambiar } from '../nube.js';
+import { nube, solicitudesPendientes, aceptarSolicitud, rechazarSolicitud, guardar, cambiar, votar } from '../nube.js';
 import { sesion } from '../sesion.js';
 import { esc, recortado, fechaMedia, inicioDelDia } from '../util.js';
 import { nuevaEscapada, haEmpezado } from '../modelos.js';
@@ -65,8 +65,10 @@ export function htmlSolicitudes() {
 
 const ICONOS = ['✈️', '🏖️', '🏔️', '🏙️', '🚗', '🚂', '🏕️', '🎿', '🌴', '🍷', '🎡', '💞'];
 
-export function abrirFormularioEscapada(existente, alCrear) {
-  const e = existente || nuevaEscapada(sesion.miId);
+/** `sugerido`: datos para una escapada nueva que viene de un deseo, una hucha o una fecha especial. */
+export function abrirFormularioEscapada(existente, alCrear, sugerido = {}) {
+  const e = existente || { ...nuevaEscapada(sesion.miId), ...sugerido };
+  if (!existente && sugerido.fechaInicio && !sugerido.fechaFin) e.fechaFin = e.fechaInicio;
   const presupuestoEditable = !existente || !haEmpezado(existente);
   const campos = [
     { id: 'titulo', etiqueta: 'Título', tipo: 'texto', valor: e.titulo, placeholder: 'Ej: Escapada a Roma' },
@@ -117,9 +119,28 @@ export function abrirFormularioEscapada(existente, alCrear) {
   });
 }
 
+// ----- Votos 👍 / 👎 (deseos y opciones) ---------------------------------------------------
+
+export function htmlVotos(coleccion, item) {
+  const votos = item.votos || {};
+  const mio = votos[sesion.miId];
+  const positivos = Object.values(votos).filter((v) => v > 0).length;
+  const negativos = Object.values(votos).filter((v) => v < 0).length;
+  return `
+    <button class="voto ${mio === 1 ? 'mio' : ''}" data-accion="votar" data-coleccion="${coleccion}" data-id="${esc(item.id)}" data-valor="1" title="Me apetece">👍 ${positivos || ''}</button>
+    <button class="voto ${mio === -1 ? 'mio' : ''}" data-accion="votar" data-coleccion="${coleccion}" data-id="${esc(item.id)}" data-valor="-1" title="No me convence">👎 ${negativos || ''}</button>`;
+}
+
 // ----- Acciones compartidas ----------------------------------------------------------------
 
 export const accionesComunes = {
+  votar(el) {
+    const coleccion = el.dataset.coleccion;
+    const item = (nube.datos[coleccion] || []).find((x) => x.id === el.dataset.id);
+    if (!item) return;
+    const valor = Number(el.dataset.valor);
+    votar(coleccion, item.id, sesion.miId, (item.votos || {})[sesion.miId] === valor ? null : valor);
+  },
   aceptarSolicitud(el) {
     const s = nube.solicitudes.find((x) => x.id === el.dataset.id);
     if (s && confirmar(`¿Dejar entrar a «${s.nombre}»?\n\nSí, solo si en su pantalla sale el ${s.numero}.`)) aceptarSolicitud(s);

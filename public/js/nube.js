@@ -10,17 +10,19 @@ import {
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
-  doc, collection, query, where, setDoc, updateDoc, deleteDoc, getDocs,
-  onSnapshot, writeBatch, deleteField, FieldPath, Timestamp
+  doc, collection, query, where, setDoc, updateDoc, deleteDoc, getDocs, getDoc,
+  onSnapshot, writeBatch, deleteField, FieldPath, Timestamp, Bytes
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig } from './config.js';
-import { describir } from './modelos.js';
+import { describir, claveFoto } from './modelos.js';
 import { dinero, sumarDias } from './util.js';
 
 /** Colecciones que la web escucha en vivo. */
 const COLECCIONES = [
   'escapadas', 'vuelos', 'trenes', 'alojamientos', 'gastos', 'checklist',
-  'actividades', 'ideas', 'pagos', 'accesos', 'novedades', 'entradas', 'coches', 'billetes'
+  'actividades', 'ideas', 'pagos', 'accesos', 'novedades', 'entradas', 'coches', 'billetes',
+  // 2ª tanda
+  'retos', 'fechasEspeciales', 'deseos', 'opciones', 'huchas', 'aportaciones', 'regalos'
 ];
 
 /** Todo lo que cuelga de una escapada (para borrarla entera, como en el iPhone). */
@@ -115,6 +117,7 @@ export async function iniciar() {
 
 function convertir(valor) {
   if (valor instanceof Timestamp) return valor.toDate();
+  if (valor instanceof Bytes) return valor;
   if (Array.isArray(valor)) return valor.map(convertir);
   if (valor && typeof valor === 'object') {
     const o = {};
@@ -297,6 +300,7 @@ export function desconectar() {
   nube.mensajeError = '';
   pendientesPor = {};
   novedadesLimpiadas = false;
+  fotos.clear();
   cambiado();
 }
 
@@ -328,7 +332,7 @@ export const hayPareja = (miId) => nube.miembros.some((m) => m.id !== miId);
 
 // ----- Escritura -------------------------------------------------------------------
 
-function anotarNovedad(icono, texto, escapadaId) {
+export function anotarNovedad(icono, texto, escapadaId) {
   if (!nube.codigo || !nube.miId) return;
   const id = crypto.randomUUID ? crypto.randomUUID().toUpperCase() : String(Date.now());
   setDoc(ref('novedades', id), { id, autorId: nube.miId, icono, texto, escapadaId, fecha: new Date() })
@@ -553,4 +557,96 @@ export function entradasDe(id) {
     if (!!a.conFecha !== !!b.conFecha) return a.conFecha ? -1 : 1;
     return a.conFecha ? t(a.fecha) - t(b.fecha) : t(a.creadoEn) - t(b.creadoEn);
   });
+}
+
+// ============================================================================
+// 2ª TANDA: opciones, hucha, retos con fotos y regalos
+// ============================================================================
+
+export const retosDe = (id) => de('retos', id).sort((a, b) => t(a.creadoEn) - t(b.creadoEn));
+export const opcionesDe = (id) => de('opciones', id).sort((a, b) => t(a.creadoEn) - t(b.creadoEn));
+export const regalosDe = (id) => de('regalos', id).sort((a, b) => t(a.creadoEn) - t(b.creadoEn));
+export const aportacionesDe = (huchaId) =>
+  nube.datos.aportaciones.filter((a) => a.huchaId === huchaId).sort((a, b) => t(b.fecha) - t(a.fecha));
+export const huchasActivas = () =>
+  nube.datos.huchas.filter((h) => !h.cerrada).sort((a, b) => t(a.creadaEn) - t(b.creadaEn));
+
+/** Marca una opción como la elegida de su tipo (y quita la marca a las demás de ese tipo). */
+export function elegirOpcion(opcion, elegida) {
+  if (!nube.codigo) return;
+  const lote = writeBatch(db);
+  if (elegida) {
+    for (const o of nube.datos.opciones) {
+      if (o.escapadaId === opcion.escapadaId && o.tipo === opcion.tipo && o.id !== opcion.id && o.elegida) {
+        lote.update(ref('opciones', o.id), { elegida: false });
+      }
+    }
+    anotarNovedad('✅', `eligió la opción ${opcion.titulo}`, opcion.escapadaId);
+  }
+  lote.update(ref('opciones', opcion.id), { elegida });
+  lote.commit().catch((e) => fallo(e, 'elegir la opción'));
+}
+
+/** Borra la hucha y todas sus aportaciones. */
+export function borrarHucha(hucha) {
+  if (!nube.codigo) return;
+  const lote = writeBatch(db);
+  for (const a of nube.datos.aportaciones.filter((x) => x.huchaId === hucha.id)) lote.delete(ref('aportaciones', a.id));
+  lote.delete(ref('huchas', hucha.id));
+  lote.commit().catch((e) => fallo(e, 'borrar la hucha'));
+}
+
+// ----- Fotos de los retos ------------------------------------------------------------
+// Como en el iPhone: la foto (JPEG de menos de 750 KB) va en "fotos/{idDelReto}" y
+// cada una se descarga solo cuando hace falta verla.
+
+const fotos = new Map();         // claveFoto -> "data:image/jpeg;base64,…" (o '' si no hay)
+const fotosEnDescarga = new Set();
+
+export const fotoDe = (clave) => fotos.get(clave);
+
+export async function cargarFoto(reto, clave) {
+  if (!nube.codigo || !reto.completado || fotos.has(clave) || fotosEnDescarga.has(clave)) return;
+  fotosEnDescarga.add(clave);
+  try {
+    const snap = await getDoc(ref('fotos', reto.id));
+    const datos = snap.data()?.datos;
+    fotos.set(clave, datos instanceof Bytes ? `data:image/jpeg;base64,${datos.toBase64()}` : '');
+  } catch {
+    fotos.set(clave, '');
+  } finally {
+    fotosEnDescarga.delete(clave);
+    cambiado();
+  }
+}
+
+/** Sube la foto y marca el reto como completado, todo en una sola operación. */
+export function guardarFoto(bytes, reto, miId, dataUrl) {
+  if (!nube.codigo) return;
+  const ahora = new Date();
+  // Así se ve al momento, sin tener que volver a descargarla.
+  fotos.set(claveFoto({ ...reto, fotoEn: ahora }), dataUrl);
+  const lote = writeBatch(db);
+  lote.set(ref('fotos', reto.id), { id: reto.id, escapadaId: reto.escapadaId, datos: Bytes.fromUint8Array(bytes) });
+  lote.update(ref('retos', reto.id), { completado: true, completadoPorId: miId, fotoEn: ahora });
+  if (!reto.completado) anotarNovedad('📸', `completó el reto «${reto.texto}»`, reto.escapadaId);
+  lote.commit().catch((e) => fallo(e, 'subir la foto'));
+}
+
+/** Quita la foto y deja el reto pendiente otra vez. */
+export function quitarFoto(reto) {
+  if (!nube.codigo) return;
+  const lote = writeBatch(db);
+  lote.delete(ref('fotos', reto.id));
+  lote.update(ref('retos', reto.id), { completado: false, completadoPorId: '', fotoEn: deleteField() });
+  lote.commit().catch((e) => fallo(e, 'quitar la foto'));
+}
+
+/** Borra el reto y su foto. */
+export function borrarReto(reto) {
+  if (!nube.codigo) return;
+  const lote = writeBatch(db);
+  lote.delete(ref('retos', reto.id));
+  lote.delete(ref('fotos', reto.id));
+  lote.commit().catch((e) => fallo(e, 'borrar el reto'));
 }

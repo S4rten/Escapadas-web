@@ -8,8 +8,8 @@ import {
   guardar, cambiar, quitarCampos, borrar
 } from '../nube.js';
 import { esc, hora, fechaLarga, diaSemana, recortado, combinando, enlaceSeguro, urlMapa } from '../util.js';
-import { totalDias, fechaParaDia, diaDelViaje, nuevaActividad, tipoEntrada, nombreEntrada } from '../modelos.js';
-import { abrirFormulario, confirmar } from '../ui.js';
+import { totalDias, fechaParaDia, diaDelViaje, nuevaActividad, tipoEntrada, nombreEntrada, normalizarTexto } from '../modelos.js';
+import { abrirFormulario, confirmar, elegir, aviso } from '../ui.js';
 import { ordenPlan } from './proximas.js';
 
 /** Vuelos, trenes, hoteles, entradas y coches de un día (solo para ver; se editan en Reservas). */
@@ -170,6 +170,36 @@ function abrirPlan(a, e) {
     },
     textoBorrar: 'Borrar plan'
   });
+}
+
+/**
+ * Pasa algo (una idea, una opción…) al Plan del día que se elija. Si ya estaba en el
+ * Plan con el mismo nombre, solo lo cambia de día (como PasarAlPlan.swift).
+ */
+export async function pasarAlPlan(e, { texto, enlace = '', latitud, longitud, direccion = '' }) {
+  const existente = actividadesDe(e.id).find((a) => normalizarTexto(a.nombreSitio) === normalizarTexto(texto));
+  const hoy = diaDelViaje(e, new Date());
+  const opciones = [];
+  for (let d = 1; d <= totalDias(e); d++) {
+    opciones.push({ texto: `Día ${d} · ${diaSemana(fechaParaDia(e, d))}${hoy === d ? ' (hoy)' : ''}${existente?.dia === d ? ' ✓' : ''}`, valor: d });
+  }
+  const dia = await elegir({ titulo: '¿Qué día?', mensaje: `«${texto}» pasará al Plan de ese día.`, opciones });
+  if (!dia) return;
+  if (existente) {
+    if (existente.dia !== dia) cambiar('actividades', existente.id, { dia, grupoDias: '' });
+  } else {
+    const a = nuevaActividad(e.id, dia, texto);
+    a.urlSitio = enlace || '';
+    if (latitud != null && longitud != null) {
+      // Ya se sabe dónde está: no hace falta buscarlo por el nombre.
+      a.latitud = latitud;
+      a.longitud = longitud;
+      a.ubicacionBuscada = true;
+      a.direccion = direccion || '';
+    }
+    guardar('actividades', a);
+  }
+  aviso(`📅 Al Plan del día ${dia}`);
 }
 
 export const acciones = {

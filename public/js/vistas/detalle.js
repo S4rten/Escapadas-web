@@ -15,12 +15,16 @@ import * as plan from './plan.js';
 import * as reservas from './reservas.js';
 import * as lista from './lista.js';
 import * as gastos from './gastos.js';
+import * as opciones from './opciones.js';
+import * as retos from './retos.js';
 
 const PESTANAS = [
   ['plan', '📅 Plan'],
   ['reservas', '🎟️ Reservas'],
+  ['opciones', '⚖️ Opciones'],
   ['lista', '✅ Lista'],
   ['gastos', '💶 Gastos'],
+  ['retos', '📸 Retos'],
   ['recuerdo', '💖 Recuerdo']
 ];
 
@@ -76,6 +80,8 @@ export function pintar(id, pestana) {
 
   switch (activa) {
     case 'reservas': return html + reservas.pintar(e);
+    case 'opciones': return html + opciones.pintar(e);
+    case 'retos': return html + retos.pintar(e);
     case 'lista': return html + lista.pintar(e, true);
     case 'gastos': return html + gastos.pintar(e);
     case 'recuerdo': return html + pintarRecuerdo(e);
@@ -109,6 +115,8 @@ export const acciones = {
   ...reservas.acciones,
   ...lista.acciones,
   ...gastos.acciones,
+  ...opciones.acciones,
+  ...retos.acciones,
 
   editarEscapada(el) {
     const e = buscarEscapada(el.dataset.id);

@@ -133,7 +133,8 @@ export function desdeInputFechaHora(texto, zona) {
 const monedas = {};
 export function dinero(cantidad, divisa = 'EUR') {
   try {
-    if (!monedas[divisa]) monedas[divisa] = new Intl.NumberFormat('es-ES', { style: 'currency', currency: divisa });
+    // useGrouping 'always': «3.000,00 €» (como en el iPhone) y no «3000,00 €».
+    if (!monedas[divisa]) monedas[divisa] = new Intl.NumberFormat('es-ES', { style: 'currency', currency: divisa, useGrouping: 'always' });
     return monedas[divisa].format(cantidad || 0);
   } catch {
     return `${(cantidad || 0).toFixed(2)} ${divisa}`;
