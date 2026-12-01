@@ -1,0 +1,556 @@
+// ============================================================================
+// NUBE: conexión con Firestore (lo mismo que Almacen.swift en el iPhone).
+// Inicio de sesión anónimo, registro en "accesos", escucha en vivo de cada
+// colección y escritura. Las reglas de seguridad son las mismas que para los iPhones.
+// ============================================================================
+
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
+import {
+  getAuth, signInAnonymously, onAuthStateChanged
+} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+import {
+  initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
+  doc, collection, query, where, setDoc, updateDoc, deleteDoc, getDocs,
+  onSnapshot, writeBatch, deleteField, FieldPath, Timestamp
+} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+import { firebaseConfig } from './config.js';
+import { describir } from './modelos.js';
+import { dinero, sumarDias } from './util.js';
+
+/** Colecciones que la web escucha en vivo. */
+const COLECCIONES = [
+  'escapadas', 'vuelos', 'trenes', 'alojamientos', 'gastos', 'checklist',
+  'actividades', 'ideas', 'pagos', 'accesos', 'novedades', 'entradas', 'coches', 'billetes'
+];
+
+/** Todo lo que cuelga de una escapada (para borrarla entera, como en el iPhone). */
+const COLECCIONES_DE_ESCAPADA = [
+  'vuelos', 'trenes', 'alojamientos', 'gastos', 'checklist', 'actividades', 'ideas',
+  'retos', 'pagos', 'billetes', 'opciones', 'entradas', 'regalos', 'coches'
+];
+
+let app = null;
+let auth = null;
+let db = null;
+let escuchas = [];
+let escuchasPeticion = [];
+let pendientesPor = {};
+
+function datosVacios() {
+  const d = {};
+  for (const c of COLECCIONES) d[c] = [];
+  return d;
+}
+
+export const nube = {
+  lista: false,              // Firebase configurado
+  errorConfig: '',
+  estado: 'desconectado',    // desconectado | conectando | enVivo | error
+  mensajeError: '',
+  codigo: '',
+  miId: '',
+  uid: '',
+  datos: datosVacios(),
+  cargadas: new Set(),       // colecciones que ya han llegado
+  miembros: [],
+  solicitudes: [],
+  espacioCerrado: false,
+  accesoDenegado: false,
+  pendientes: false,         // hay cambios sin subir
+  peticion: { tipo: 'ninguna' }, // ninguna | enviando | esperando(numero) | rechazada | admitida | error(mensaje)
+
+  get escapadasCargadas() { return this.cargadas.has('escapadas'); }
+};
+
+// ----- Avisar a la interfaz de que algo ha cambiado ---------------------------
+
+const oyentes = new Set();
+let avisoPendiente = false;
+
+export function alCambiar(fn) {
+  oyentes.add(fn);
+}
+
+function cambiado() {
+  if (avisoPendiente) return;
+  avisoPendiente = true;
+  requestAnimationFrame(() => {
+    avisoPendiente = false;
+    for (const fn of oyentes) fn();
+  });
+}
+
+// ----- Arranque ---------------------------------------------------------------
+
+/** Configura Firebase. En Firebase Hosting coge la configuración sola. */
+export async function iniciar() {
+  let config = null;
+  try {
+    const r = await fetch('/__/firebase/init.json', { cache: 'no-store' });
+    if (r.ok) config = await r.json();
+  } catch { /* no está en Firebase Hosting */ }
+  if (!config || !config.apiKey) {
+    config = firebaseConfig.apiKey ? firebaseConfig : null;
+  }
+  if (!config) {
+    nube.errorConfig = 'Falta la configuración de Firebase. Publicad la web en Firebase Hosting (después de crear la «app web» en la consola) o rellenad js/config.js.';
+    return false;
+  }
+  app = initializeApp(config);
+  auth = getAuth(app);
+  try {
+    // Copia local para que abra al momento y funcione sin conexión (como en el iPhone).
+    db = initializeFirestore(app, {
+      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+      ignoreUndefinedProperties: true
+    });
+  } catch {
+    db = initializeFirestore(app, { ignoreUndefinedProperties: true });
+  }
+  nube.lista = true;
+  return true;
+}
+
+// ----- Lectura: Timestamp -> Date ---------------------------------------------
+
+function convertir(valor) {
+  if (valor instanceof Timestamp) return valor.toDate();
+  if (Array.isArray(valor)) return valor.map(convertir);
+  if (valor && typeof valor === 'object') {
+    const o = {};
+    for (const k of Object.keys(valor)) o[k] = convertir(valor[k]);
+    return o;
+  }
+  return valor;
+}
+
+function leerDoc(snap) {
+  const d = convertir(snap.data() || {});
+  if (!d.id) d.id = snap.id;
+  return d;
+}
+
+// ----- Seguridad (inicio de sesión anónimo) -------------------------------------
+
+function esperarUsuario() {
+  return new Promise((resolver) => {
+    const parar = onAuthStateChanged(auth, (u) => { parar(); resolver(u); });
+  });
+}
+
+async function usuarioAnonimo() {
+  const actual = auth.currentUser || await esperarUsuario();
+  if (actual) {
+    nube.uid = actual.uid;
+    return actual.uid;
+  }
+  const r = await signInAnonymously(auth);
+  nube.uid = r.user.uid;
+  return r.user.uid;
+}
+
+const base = (codigo = nube.codigo) => doc(db, 'parejas', codigo);
+const ref = (coleccion, id) => doc(db, 'parejas', nube.codigo, coleccion, id);
+
+/** Nombre con el que sale este navegador en Ajustes › Seguridad. */
+const nombreAcceso = (nombre) => `${nombre} (navegador)`.slice(0, 60);
+
+/** Registra este navegador en "accesos". Si ya se confirmó otra vez, no espera a la red. */
+async function asegurarAcceso(codigo, miId, nombre) {
+  const uid = await usuarioAnonimo();
+  const referencia = doc(db, 'parejas', codigo, 'accesos', uid);
+  const clave = `escapadas_acceso_${codigo}_${uid}`;
+  let confirmado = false;
+  try { confirmado = localStorage.getItem(clave) === '1'; } catch { /* sin almacenamiento */ }
+  if (confirmado) {
+    setDoc(referencia, { miId, nombre: nombreAcceso(nombre) }, { merge: true }).catch(() => {});
+    return;
+  }
+  await setDoc(referencia, { id: uid, miId, nombre: nombreAcceso(nombre), creadoEn: new Date() });
+  try { localStorage.setItem(clave, '1'); } catch { /* sin almacenamiento */ }
+}
+
+export const esAccesoDenegado = (error) => error?.code === 'permission-denied';
+
+/** Mensaje claro cuando Firebase rechaza la entrada. */
+export function mensajeAcceso(error) {
+  const codigo = error?.code || '';
+  if (codigo === 'permission-denied') {
+    return 'Este espacio está cerrado a dispositivos nuevos. Pide permiso para entrar (aquí debajo) o que tu pareja lo abra en Ajustes › Seguridad del iPhone.';
+  }
+  if (codigo === 'auth/operation-not-allowed' || codigo === 'auth/admin-restricted-operation') {
+    return 'Falta activar el inicio de sesión anónimo en la consola de Firebase (Authentication › Método de acceso › Anónimo).';
+  }
+  if (codigo.startsWith('auth/requests-from-referer') || codigo === 'auth/api-key-not-valid' || codigo === 'auth/unauthorized-domain') {
+    return 'Firebase no deja entrar desde esta dirección. Revisad que la clave de la app web permite esta web y que el dominio está en Authentication › Configuración › Dominios autorizados.';
+  }
+  if (codigo === 'auth/network-request-failed' || codigo === 'unavailable') {
+    return 'No hay conexión con la nube. Revisad la conexión a internet.';
+  }
+  return `No se pudo entrar en el espacio: ${error?.message || error}`;
+}
+
+function fallo(error, accion) {
+  console.error(error);
+  nube.estado = 'error';
+  nube.mensajeError = `No se pudo ${accion}: ${error?.message || error}`;
+  cambiado();
+}
+
+// ----- Conexión -------------------------------------------------------------------
+
+export async function conectar(codigo, miId, miNombre) {
+  if (nube.codigo === codigo && escuchas.length) {
+    registrarMiembro(miId, miNombre);
+    return;
+  }
+  desconectar();
+  nube.codigo = codigo;
+  nube.miId = miId;
+  nube.estado = 'conectando';
+  cambiado();
+
+  try {
+    await asegurarAcceso(codigo, miId, miNombre);
+  } catch (error) {
+    if (nube.codigo === codigo) {
+      nube.estado = 'error';
+      nube.mensajeError = mensajeAcceso(error);
+      nube.accesoDenegado = esAccesoDenegado(error);
+      cambiado();
+    }
+    return;
+  }
+  cancelarEscuchaPeticion();
+  nube.peticion = { tipo: 'ninguna' };
+  nube.accesoDenegado = false;
+  if (nube.codigo !== codigo || escuchas.length) return;
+
+  registrarMiembro(miId, miNombre);
+
+  // El documento del propio espacio: el candado "cerrado".
+  escuchas.push(onSnapshot(base(codigo), (snap) => {
+    nube.espacioCerrado = snap.data()?.cerrado === true;
+    cambiado();
+  }, () => {}));
+
+  for (const c of COLECCIONES) escuchar(c, codigo);
+
+  escuchas.push(onSnapshot(collection(db, 'parejas', codigo, 'miembros'), (snap) => {
+    nube.miembros = snap.docs
+      .map((d) => ({ id: d.id, nombre: d.data().nombre || 'Sin nombre' }))
+      .sort((a, b) => a.nombre.toLowerCase().localeCompare(b.nombre.toLowerCase()));
+    cambiado();
+  }, () => {}));
+
+  escuchas.push(onSnapshot(collection(db, 'parejas', codigo, 'solicitudes'), (snap) => {
+    const limite = sumarDias(new Date(), -2);
+    const lista = [];
+    for (const d of snap.docs) {
+      const s = leerDoc(d);
+      // Las rechazadas hace más de 2 días se borran solas.
+      if (s.estado !== 'pendiente' && s.creadaEn && s.creadaEn < limite) {
+        deleteDoc(d.ref).catch(() => {});
+        continue;
+      }
+      lista.push(s);
+    }
+    nube.solicitudes = lista;
+    cambiado();
+  }, () => {}));
+}
+
+function escuchar(coleccion, codigo) {
+  const parar = onSnapshot(
+    collection(db, 'parejas', codigo, coleccion),
+    { includeMetadataChanges: true },
+    (snap) => {
+      nube.datos[coleccion] = snap.docs.map(leerDoc);
+      nube.cargadas.add(coleccion);
+      pendientesPor[coleccion] = snap.metadata.hasPendingWrites;
+      nube.pendientes = Object.values(pendientesPor).some(Boolean);
+      if (nube.estado !== 'error') nube.estado = 'enVivo';
+      if (coleccion === 'novedades') limpiarNovedadesAntiguas();
+      cambiado();
+    },
+    (error) => {
+      nube.estado = 'error';
+      nube.mensajeError = `Error de sincronización: ${error.message}`;
+      cambiado();
+    }
+  );
+  escuchas.push(parar);
+}
+
+export function desconectar() {
+  for (const parar of escuchas) parar();
+  escuchas = [];
+  nube.codigo = '';
+  nube.datos = datosVacios();
+  nube.cargadas = new Set();
+  nube.miembros = [];
+  nube.solicitudes = [];
+  nube.espacioCerrado = false;
+  nube.accesoDenegado = false;
+  nube.pendientes = false;
+  nube.estado = 'desconectado';
+  nube.mensajeError = '';
+  pendientesPor = {};
+  novedadesLimpiadas = false;
+  cambiado();
+}
+
+/** Quién está ya en un espacio (al unirse con un código). Antes registra este navegador. */
+export async function consultarMiembros(codigo, miId, nombre) {
+  await asegurarAcceso(codigo, miId, nombre);
+  const snap = await getDocs(collection(db, 'parejas', codigo, 'miembros'));
+  return snap.docs
+    .map((d) => ({ id: d.id, nombre: d.data().nombre || 'Sin nombre' }))
+    .sort((a, b) => a.nombre.toLowerCase().localeCompare(b.nombre.toLowerCase()));
+}
+
+export function registrarMiembro(id, nombre) {
+  if (!nube.codigo) return;
+  setDoc(doc(db, 'parejas', nube.codigo, 'miembros', id), { id, nombre }, { merge: true })
+    .catch((e) => fallo(e, 'registrar tu nombre'));
+}
+
+// ----- Personas -------------------------------------------------------------------
+
+export function nombreDe(id, miId) {
+  const m = nube.miembros.find((x) => x.id === id);
+  if (id === miId) return m?.nombre || 'Tú';
+  return m?.nombre || 'Tu pareja';
+}
+
+export const nombreDePareja = (miId) => nube.miembros.find((m) => m.id !== miId)?.nombre || 'Tu pareja';
+export const hayPareja = (miId) => nube.miembros.some((m) => m.id !== miId);
+
+// ----- Escritura -------------------------------------------------------------------
+
+function anotarNovedad(icono, texto, escapadaId) {
+  if (!nube.codigo || !nube.miId) return;
+  const id = crypto.randomUUID ? crypto.randomUUID().toUpperCase() : String(Date.now());
+  setDoc(ref('novedades', id), { id, autorId: nube.miId, icono, texto, escapadaId, fecha: new Date() })
+    .catch(() => {});
+}
+
+let novedadesLimpiadas = false;
+/** Las novedades de hace más de 7 días se borran solas (una vez por sesión). */
+function limpiarNovedadesAntiguas() {
+  if (novedadesLimpiadas || !nube.codigo) return;
+  novedadesLimpiadas = true;
+  const limite = sumarDias(new Date(), -7);
+  const viejas = nube.datos.novedades.filter((n) => n.fecha && n.fecha < limite).slice(0, 400);
+  if (!viejas.length) return;
+  const lote = writeBatch(db);
+  for (const n of viejas) lote.delete(ref('novedades', n.id));
+  lote.commit().catch(() => {});
+}
+
+/** Crea o reemplaza un documento completo (elementos nuevos). Anota la novedad si es nuevo. */
+export function guardar(coleccion, valor, anotar = true) {
+  if (!nube.codigo) return;
+  const yaExiste = (nube.datos[coleccion] || []).some((x) => x.id === valor.id);
+  if (anotar && !yaExiste) {
+    const n = describir(coleccion, valor, (x) => dinero(x));
+    if (n) anotarNovedad(n[0], n[1], n[2]);
+  }
+  setDoc(ref(coleccion, valor.id), valor).catch((e) => fallo(e, 'guardar'));
+}
+
+/** Cambia solo algunos campos (no pisa lo que la web no conoce, como las fotos o el mapa). */
+export function cambiar(coleccion, id, campos) {
+  if (!nube.codigo) return;
+  setDoc(ref(coleccion, id), campos, { merge: true }).catch((e) => fallo(e, 'guardar'));
+}
+
+/** Quita campos opcionales (por ejemplo, la hora de un plan). */
+export function quitarCampos(coleccion, id, nombres) {
+  if (!nube.codigo) return;
+  const campos = {};
+  for (const n of nombres) campos[n] = deleteField();
+  updateDoc(ref(coleccion, id), campos).catch((e) => fallo(e, 'guardar'));
+}
+
+/** Voto de una persona (1 = 👍, -1 = 👎, null = quitarlo) sin tocar el del otro. */
+export function votar(coleccion, id, miId, valor) {
+  if (!nube.codigo) return;
+  updateDoc(ref(coleccion, id), new FieldPath('votos', miId), valor === null ? deleteField() : valor)
+    .catch((e) => fallo(e, 'votar'));
+}
+
+export function borrar(coleccion, id) {
+  if (!nube.codigo) return;
+  deleteDoc(ref(coleccion, id)).catch((e) => fallo(e, 'borrar'));
+}
+
+/** Borra un vuelo, tren, alojamiento, entrada o coche con sus billetes y su precio en Gastos. */
+export function borrarReserva(coleccion, id) {
+  if (!nube.codigo) return;
+  const lote = writeBatch(db);
+  for (const b of nube.datos.billetes.filter((x) => x.reservaId === id)) {
+    lote.delete(ref('billetes', b.id));
+    lote.delete(ref('billetesDatos', b.id));
+  }
+  for (const g of nube.datos.gastos.filter((x) => x.reservaId === id)) {
+    lote.delete(ref('gastos', g.id));
+  }
+  lote.delete(ref(coleccion, id));
+  lote.commit().catch((e) => fallo(e, 'borrar la reserva'));
+}
+
+/** Borra la escapada y todo lo que cuelga de ella (también lo que la web no enseña). */
+export async function borrarEscapada(escapada) {
+  if (!nube.codigo) return;
+  try {
+    const refs = [];
+    for (const c of COLECCIONES_DE_ESCAPADA) {
+      const snap = await getDocs(query(collection(db, 'parejas', nube.codigo, c), where('escapadaId', '==', escapada.id)));
+      for (const d of snap.docs) {
+        refs.push(d.ref);
+        if (c === 'retos') refs.push(ref('fotos', d.id));
+        if (c === 'billetes') refs.push(ref('billetesDatos', d.id));
+      }
+    }
+    refs.push(ref('escapadas', escapada.id));
+    // Firestore admite como mucho 500 operaciones por lote.
+    for (let i = 0; i < refs.length; i += 450) {
+      const lote = writeBatch(db);
+      for (const r of refs.slice(i, i + 450)) lote.delete(r);
+      await lote.commit();
+    }
+  } catch (e) {
+    fallo(e, 'borrar la escapada');
+  }
+}
+
+// ----- Seguridad: cerrar el espacio, accesos y peticiones ------------------------------
+
+export function cambiarCierre(cerrado) {
+  if (!nube.codigo) return;
+  setDoc(base(), { cerrado }, { merge: true }).catch((e) => fallo(e, 'cambiar la seguridad'));
+}
+
+export function revocarAcceso(acceso) {
+  if (acceso.id === nube.uid) return;
+  borrar('accesos', acceso.id);
+}
+
+export const solicitudesPendientes = () =>
+  nube.solicitudes.filter((s) => s.estado === 'pendiente').sort((a, b) => (b.creadaEn || 0) - (a.creadaEn || 0));
+
+export function aceptarSolicitud(s) {
+  if (!nube.codigo || !s.id) return;
+  setDoc(ref('accesos', s.id), { id: s.id, miId: s.miId, nombre: s.nombre, creadoEn: new Date() })
+    .then(() => {
+      deleteDoc(doc(db, 'parejas', nube.codigo, 'solicitudes', s.id)).catch(() => {});
+      anotarNovedad('📱', `dejó entrar a un iPhone nuevo (${s.nombre})`, '');
+    })
+    .catch((e) => fallo(e, 'dejar entrar al dispositivo nuevo'));
+}
+
+export function rechazarSolicitud(s) {
+  if (!nube.codigo || !s.id) return;
+  updateDoc(doc(db, 'parejas', nube.codigo, 'solicitudes', s.id), { estado: 'rechazada' })
+    .catch((e) => fallo(e, 'rechazar la petición'));
+}
+
+function cancelarEscuchaPeticion() {
+  for (const parar of escuchasPeticion) parar();
+  escuchasPeticion = [];
+}
+
+/** Pide entrar con el espacio cerrado. Con `reconectar`, al dejarle entrar se conecta solo. */
+export async function pedirEntrada(codigo, miId, nombre, reconectar) {
+  cancelarEscuchaPeticion();
+  nube.peticion = { tipo: 'enviando' };
+  cambiado();
+  let uid;
+  try {
+    uid = await usuarioAnonimo();
+  } catch (e) {
+    nube.peticion = { tipo: 'error', mensaje: mensajeAcceso(e) };
+    cambiado();
+    return;
+  }
+  const numero = String(Math.floor(Math.random() * 10000)).padStart(4, '0');
+  const solicitud = doc(db, 'parejas', codigo, 'solicitudes', uid);
+  try {
+    await setDoc(solicitud, {
+      id: uid, miId, nombre: nombreAcceso(nombre), numero, creadaEn: new Date(), estado: 'pendiente'
+    });
+  } catch (e) {
+    nube.peticion = {
+      tipo: 'error',
+      mensaje: esAccesoDenegado(e)
+        ? 'La nube no deja enviar la petición: faltan las reglas nuevas (firestore.rules) en la consola de Firebase.'
+        : `No se pudo enviar la petición: ${e.message}`
+    };
+    cambiado();
+    return;
+  }
+  nube.peticion = { tipo: 'esperando', numero };
+  cambiado();
+
+  // Le dejan entrar = aparece su acceso.
+  escuchasPeticion.push(onSnapshot(doc(db, 'parejas', codigo, 'accesos', uid), async (snap) => {
+    if (!snap.exists() || nube.peticion.tipo !== 'esperando') return;
+    cancelarEscuchaPeticion();
+    nube.peticion = { tipo: 'admitida' };
+    deleteDoc(solicitud).catch(() => {});
+    try { localStorage.setItem(`escapadas_acceso_${codigo}_${uid}`, '1'); } catch { /* nada */ }
+    cambiado();
+    if (reconectar) {
+      nube.codigo = '';
+      await conectar(codigo, miId, nombre);
+    }
+  }, () => {}));
+  // Se la rechazan = su petición pasa a "rechazada".
+  escuchasPeticion.push(onSnapshot(solicitud, (snap) => {
+    if (snap.data()?.estado === 'rechazada' && nube.peticion.tipo === 'esperando') {
+      cancelarEscuchaPeticion();
+      nube.peticion = { tipo: 'rechazada' };
+      cambiado();
+    }
+  }, () => {}));
+}
+
+export function cancelarPeticion(codigo) {
+  cancelarEscuchaPeticion();
+  if (nube.uid && codigo) {
+    deleteDoc(doc(db, 'parejas', codigo, 'solicitudes', nube.uid)).catch(() => {});
+  }
+  nube.peticion = { tipo: 'ninguna' };
+  cambiado();
+}
+
+export function reiniciarPeticion() {
+  nube.peticion = { tipo: 'ninguna' };
+  cambiado();
+}
+
+// ----- Consultas por escapada ----------------------------------------------------------
+
+const de = (coleccion, id) => nube.datos[coleccion].filter((x) => x.escapadaId === id);
+const t = (d) => (d ? d.getTime() : 0);
+
+export const escapada = (id) => nube.datos.escapadas.find((e) => e.id === id);
+export const vuelosDe = (id) => de('vuelos', id).sort((a, b) => t(a.fechaHoraSalida) - t(b.fechaHoraSalida));
+export const trenesDe = (id) => de('trenes', id).sort((a, b) => t(a.fechaHoraSalida) - t(b.fechaHoraSalida));
+export const alojamientosDe = (id) => de('alojamientos', id).sort((a, b) => t(a.entrada) - t(b.entrada));
+export const cochesDe = (id) => de('coches', id).sort((a, b) => t(a.recogida) - t(b.recogida));
+export const gastosDe = (id) => de('gastos', id).sort((a, b) => t(b.fecha) - t(a.fecha));
+export const checklistDe = (id) => de('checklist', id).sort((a, b) => t(a.creadoEn) - t(b.creadoEn));
+export const actividadesDe = (id) => de('actividades', id).sort((a, b) => t(a.creadaEn) - t(b.creadaEn));
+export const ideasDe = (id) => de('ideas', id).sort((a, b) => t(a.creadaEn) - t(b.creadaEn));
+export const pagosDe = (id) => de('pagos', id).sort((a, b) => t(b.fecha) - t(a.fecha));
+export const gastoDeReserva = (reservaId) => nube.datos.gastos.find((g) => g.reservaId === reservaId);
+
+/** Entradas: primero las que tienen día (por fecha); al final, las de fecha abierta. */
+export function entradasDe(id) {
+  return de('entradas', id).sort((a, b) => {
+    if (!!a.conFecha !== !!b.conFecha) return a.conFecha ? -1 : 1;
+    return a.conFecha ? t(a.fecha) - t(b.fecha) : t(a.creadoEn) - t(b.creadoEn);
+  });
+}
