@@ -25,7 +25,8 @@ function miniatura(r) {
     cargarFoto(r, clave);
     return '<div class="icono" style="width:48px">⏳</div>';
   }
-  if (!foto) return '<div class="icono" style="font-size:30px;width:48px">🖼️</div>';
+  // Sin foto: se liberó espacio desde el iPhone (está en una copia en Archivos).
+  if (!foto) return '<div class="icono" style="font-size:30px;width:48px" title="La foto ya no está en la nube">🖼️</div>';
   return `<img src="${foto}" alt="" class="miniatura-reto" data-accion="verFotoReto" data-id="${esc(r.id)}">`;
 }
 
@@ -44,6 +45,7 @@ function fila(r, puedeFotografiar) {
       <div class="cuerpo ${r.completado ? 'pulsable' : ''}" ${r.completado ? `data-accion="verFotoReto" data-id="${esc(r.id)}" style="cursor:pointer"` : ''}>
         <div class="titulo">${esc(r.texto)}</div>
         <div class="sub" style="${r.completado ? 'color:var(--verde)' : ''}">${r.completado ? `✅ Conseguido por ${esc(quien)}` : 'Pendiente'}</div>
+        ${r.completado && fotoDe(claveFoto(r)) === '' ? '<div class="sub">La foto ya no está en la nube</div>' : ''}
       </div>
       ${derecha}
       <button class="mini peligro" data-accion="borrarReto" data-id="${esc(r.id)}" title="Borrar reto">✕</button>
@@ -162,6 +164,11 @@ async function abrirSugeridos(e) {
 
 function verFoto(r) {
   const foto = fotoDe(claveFoto(r));
+  if (foto === '') {
+    // Se liberó espacio desde el iPhone: la foto está en una copia en Archivos.
+    aviso('La foto ya no está en la nube (se guardó en una copia desde el iPhone).');
+    return;
+  }
   if (!foto) {
     cargarFoto(r, claveFoto(r));
     aviso('Descargando la foto…');

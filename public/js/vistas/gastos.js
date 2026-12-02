@@ -3,10 +3,10 @@
 // y pagos para saldar (como VistaGastos.swift y VistaSaldar.swift).
 // ============================================================================
 
-import { nube, gastosDe, pagosDe, guardar, cambiar, borrar, nombreDe, nombreDePareja } from '../nube.js';
+import { nube, gastosDe, pagosDe, guardar, cambiar, borrar, nombreDe, nombreDePareja, reemplazarCampos } from '../nube.js';
 import { sesion } from '../sesion.js';
 import { esc, dinero, fechaLarga, inicioDelDia, redondear2, combinando } from '../util.js';
-import { CATEGORIAS_GASTO, iconoCategoria, nuevoGasto, nuevoPago, resumenGastos, DIVISAS, diaDelViaje } from '../modelos.js';
+import { CATEGORIAS_GASTO, iconoCategoria, nuevoGasto, nuevoPago, resumenGastos, DIVISAS, diaDelViaje, haEmpezado } from '../modelos.js';
 import { abrirFormulario, confirmar } from '../ui.js';
 import { divisas, actualizarDivisas, tasaAEuros } from '../divisas.js';
 import { vacio } from './comunes.js';
@@ -62,11 +62,158 @@ function filaGasto(g) {
     </div>`;
 }
 
+// ----- Presupuesto por categorías (como PresupuestoCategorias.swift) ----------------------
+// El presupuesto se reparte entre comida, transporte, alojamiento, entradas y otros.
+// Se guarda en `presupuestoCategorias` ({ "Comida": 120, … }) y se cambia con la
+// misma regla que el presupuesto total: hasta el día antes de salir.
+
+const NOMBRES_CATEGORIAS = CATEGORIAS_GASTO.map(([c]) => c);
+
+/** Categoría de un gasto; las desconocidas cuentan como «Otros» (igual que su icono). */
+const categoriaDe = (g) => (NOMBRES_CATEGORIAS.includes(g.categoria) ? g.categoria : 'Otros');
+
+/** Lo que se guarda: categorías conocidas, cantidades mayores que 0 y redondeadas a céntimos. */
+function repartoLimpio(reparto) {
+  const r = {};
+  for (const c of NOMBRES_CATEGORIAS) {
+    const v = Number(reparto?.[c]);
+    if (Number.isFinite(v) && v > 0) r[c] = redondear2(v);
+  }
+  return r;
+}
+
+const sumaReparto = (reparto) => Object.values(repartoLimpio(reparto)).reduce((t, v) => t + v, 0);
+const presupuestoEditable = (e) => !haEmpezado(e);
+
+/** Las categorías con algo gastado o previsto, en el orden de siempre. */
+function filasCategorias(gastos, reparto) {
+  const limpio = repartoLimpio(reparto);
+  return CATEGORIAS_GASTO.map(([c, icono]) => {
+    const gastado = gastos.filter((g) => categoriaDe(g) === c).reduce((t, g) => t + (g.importe || 0), 0);
+    const previsto = limpio[c] || 0;
+    return { categoria: c, icono, gastado, previsto, pasado: previsto > 0 && gastado > previsto + 0.005 };
+  }).filter((f) => f.gastado > 0 || f.previsto > 0);
+}
+
+function colorCategoria(f) {
+  if (f.pasado) return 'var(--rojo)';
+  if (f.gastado / f.previsto > 0.8) return 'var(--naranja)';
+  return 'var(--verde)';
+}
+
+function seccionCategorias(e, gastos) {
+  const filas = filasCategorias(gastos, e.presupuestoCategorias);
+  const hayReparto = Object.keys(repartoLimpio(e.presupuestoCategorias)).length > 0;
+  const editable = presupuestoEditable(e);
+  if (!filas.length && !(editable && e.presupuesto > 0)) return '';
+  const total = gastos.reduce((t, g) => t + (g.importe || 0), 0);
+
+  const htmlFila = (f) => {
+    let sub;
+    let barra = '';
+    if (f.previsto > 0) {
+      const color = colorCategoria(f);
+      sub = `<div class="sub" style="color:${color};font-weight:600">${f.pasado
+        ? `Os habéis pasado ${esc(dinero(f.gastado - f.previsto))}`
+        : `Quedan ${esc(dinero(f.previsto - f.gastado))}`}</div>`;
+      barra = `<div class="barra-progreso" style="height:6px;margin:6px 0 0"><div style="width:${Math.min(100, (f.gastado / f.previsto) * 100).toFixed(1)}%;background:${color}"></div></div>`;
+    } else {
+      sub = '<div class="sub">Sin presupuesto propio</div>';
+      // Sin límite propio: qué parte del total se ha ido en esta categoría.
+      if (total > 0) barra = `<div class="barra-progreso" style="height:4px;margin:6px 0 0"><div style="width:${((f.gastado / total) * 100).toFixed(1)}%;background:var(--azul);opacity:.55"></div></div>`;
+    }
+    return `
+      <div class="fila" style="display:block">
+        <div style="display:flex;align-items:center;gap:12px">
+          <div class="icono">${f.icono}</div>
+          <div class="cuerpo">
+            <div class="titulo" style="font-family:var(--serif)">${esc(f.categoria)}</div>
+            ${sub}
+          </div>
+          <div class="derecha" style="text-align:right">
+            <div style="font-family:var(--serif);font-weight:700;color:${f.pasado ? 'var(--rojo)' : 'var(--texto)'}">${esc(dinero(f.gastado))}</div>
+            ${f.previsto > 0 ? `<div class="sub">de ${esc(dinero(f.previsto))}</div>` : ''}
+          </div>
+        </div>
+        ${barra}
+      </div>`;
+  };
+
+  let pie = '';
+  if (hayReparto && e.presupuesto > 0) {
+    const sinRepartir = e.presupuesto - sumaReparto(e.presupuestoCategorias);
+    if (sinRepartir > 0.005) pie = `${dinero(sinRepartir)} del presupuesto sin asignar a ninguna categoría.`;
+    else if (sinRepartir < -0.005) pie = `⚠️ Lo repartido supera el presupuesto total en ${dinero(-sinRepartir)}.`;
+    else pie = 'Todo el presupuesto está repartido.';
+  } else if (!hayReparto) {
+    pie = 'Las barras azules muestran qué parte de lo gastado se va en cada categoría.';
+  }
+
+  return `
+    <h2>Por categorías</h2>
+    <div class="lista">
+      ${filas.map(htmlFila).join('')}
+      ${editable ? `<button class="fila pulsable" style="width:100%;text-align:left;color:var(--acento);font-weight:600" data-accion="repartirPresupuesto" data-escapada="${esc(e.id)}">📊 ${hayReparto ? 'Cambiar el reparto' : 'Repartir el presupuesto por categorías'}</button>` : ''}
+    </div>
+    ${pie ? `<p class="nota">${esc(pie)}</p>` : ''}`;
+}
+
+function abrirReparto(e) {
+  const gastos = gastosDe(e.id);
+  const actual = repartoLimpio(e.presupuestoCategorias);
+  const hayReparto = Object.keys(actual).length > 0;
+  const gastadoEn = (c) => gastos.filter((g) => categoriaDe(g) === c).reduce((t, g) => t + (g.importe || 0), 0);
+  const leer = (v) => {
+    const r = {};
+    for (const c of NOMBRES_CATEGORIAS) r[c] = Math.max(0, v[`cat${c}`] || 0);
+    return r;
+  };
+  const resumen = (v) => {
+    const repartido = sumaReparto(leer(v));
+    if (!(e.presupuesto > 0)) return `Repartido: ${dinero(repartido)}. Este viaje no tiene presupuesto total: cada categoría tendrá su propio límite.`;
+    const queda = e.presupuesto - repartido;
+    return `Repartido: ${dinero(repartido)} de ${dinero(e.presupuesto)}. ${queda >= -0.005
+      ? `Sin asignar: ${dinero(Math.max(0, queda))}.`
+      : `⚠️ Os pasáis del total en ${dinero(-queda)}.`}`;
+  };
+  const campos = CATEGORIAS_GASTO.map(([c, icono]) => {
+    const gastado = gastadoEn(c);
+    return {
+      id: `cat${c}`, etiqueta: `${icono} ${c} (€)`, tipo: 'numero', valor: actual[c] || '', placeholder: 'Sin límite',
+      ayuda: gastado > 0 ? `Gastado: ${dinero(gastado)}` : ''
+    };
+  });
+  // La última fila lleva el resumen, que cambia al escribir.
+  campos[campos.length - 1].ayudaDe = resumen;
+  if (e.presupuesto > 0) {
+    campos.push({
+      id: 'rellenar', etiqueta: 'Poner lo que falta en «Otros»', tipo: 'check', valor: false,
+      alCambiar(v, poner) {
+        if (!v.rellenar) return;
+        const queda = e.presupuesto - sumaReparto(leer(v));
+        if (queda > 0.005) poner('catOtros', redondear2((v.catOtros || 0) + queda));
+        poner('rellenar', false);
+      }
+    });
+  }
+  abrirFormulario({
+    titulo: 'Repartir presupuesto',
+    campos,
+    nota: 'Dejad en blanco las categorías sin límite propio. Los precios de las reservas cuentan en Transporte o Alojamiento.',
+    alGuardar(v) {
+      reemplazarCampos('escapadas', e.id, { presupuestoCategorias: repartoLimpio(leer(v)) });
+    },
+    alBorrar: hayReparto ? () => { reemplazarCampos('escapadas', e.id, { presupuestoCategorias: {} }); } : null,
+    textoBorrar: 'Quitar el reparto'
+  });
+}
+
 export function pintar(e) {
   actualizarDivisas();
   const gastos = gastosDe(e.id);
   const pagos = pagosDe(e.id);
   let html = tarjetaResumen(e, gastos, pagos);
+  html += seccionCategorias(e, gastos);
 
   // Agrupados por día (el más reciente primero).
   const grupos = new Map();
@@ -209,6 +356,11 @@ export const acciones = {
         guardar('pagos', nuevoPago(e.id, deId, aId, redondear2(v.importe)));
       }
     });
+  },
+
+  repartirPresupuesto(el) {
+    const e = nube.datos.escapadas.find((x) => x.id === el.dataset.escapada);
+    if (e && presupuestoEditable(e)) abrirReparto(e);
   },
 
   borrarPago(el) {

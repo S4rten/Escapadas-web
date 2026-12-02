@@ -203,18 +203,84 @@ document.addEventListener('keydown', (ev) => {
   acciones[el.dataset.enter]?.(el, ev);
 });
 
+// ----- Transición zoom (como en el iPhone con iOS 18) -----------------------------------
+// Al abrir una escapada desde su tarjeta o su portada, la tarjeta crece hasta ser la
+// portada de la ficha; al volver, se encoge a su sitio. Usa las «View Transitions» del
+// navegador: donde no las hay (o si se pide menos movimiento), se cambia de pantalla sin más.
+
+const NOMBRE_ZOOM = 'zoom-viaje';
+const menosMovimiento = window.matchMedia('(prefers-reduced-motion: reduce)');
+let ultimoClic = null;          // { href, el, en }: el enlace que se acaba de pulsar
+
+/** Id de la escapada de una ruta (#/e/{id}/…) o null. */
+function idDeRuta(h) {
+  const p = String(h || '').replace(/^#\/?/, '').split('/');
+  return p[0] === 'e' && p[1] ? decodeURIComponent(p[1]) : null;
+}
+
+/** La tarjeta (o la portada) de una escapada en la pantalla actual. */
+function elementoDeViaje(id, preferido) {
+  if (preferido && document.contains(preferido)) return preferido;
+  for (const a of document.querySelectorAll('#app a[href^="#/e/"]')) {
+    if (idDeRuta(a.getAttribute('href')) !== id) continue;
+    const caja = a.closest('.tarjeta-viaje, .portada');
+    if (caja) return caja;
+  }
+  return null;
+}
+
+document.addEventListener('click', (ev) => {
+  const a = ev.target.closest('#app a[href^="#/e/"]');
+  const caja = a?.closest('.tarjeta-viaje, .portada');
+  ultimoClic = caja ? { href: a.getAttribute('href'), el: caja, en: Date.now() } : null;
+}, true);
+
+function conZoom(cambio, origen, buscarDestino) {
+  if (!document.startViewTransition || menosMovimiento.matches || !origen) {
+    cambio();
+    return;
+  }
+  origen.style.viewTransitionName = NOMBRE_ZOOM;
+  let destino = null;
+  const transicion = document.startViewTransition(() => {
+    origen.style.viewTransitionName = '';
+    cambio();
+    destino = buscarDestino();
+    if (destino) destino.style.viewTransitionName = NOMBRE_ZOOM;
+  });
+  transicion.finished.finally(() => { if (destino) destino.style.viewTransitionName = ''; });
+}
+
 let rutaAnterior = location.hash;
 window.addEventListener('hashchange', () => {
   // Al cambiar de pantalla se sube arriba; al cambiar de pestaña del viaje, no.
-  // Las herramientas del viaje (revisión, ¿y ahora qué?, necesito, paradas) son pantallas nuevas.
-  const herramienta = (h) => ['revision', 'yahoraque', 'necesito', 'paradas'].includes(h.split('/')[3]);
+  // Las herramientas del viaje (revisión, ¿y ahora qué?, necesito, paradas, revista) son pantallas nuevas.
+  const herramienta = (h) => ['revision', 'yahoraque', 'necesito', 'paradas', 'revista'].includes(h.split('/')[3]);
   const misma = rutaAnterior.split('/').slice(0, 3).join('/') === location.hash.split('/').slice(0, 3).join('/')
     && herramienta(rutaAnterior) === herramienta(location.hash);
+  const anterior = rutaAnterior;
   rutaAnterior = location.hash;
   const modal = document.getElementById('modal');
   if (modal.open) modal.close();
-  pintar();
-  if (!misma) window.scrollTo(0, 0);
+  const cambiarPantalla = () => {
+    pintar();
+    if (!misma) window.scrollTo(0, 0);
+  };
+
+  const idAntes = idDeRuta(anterior);
+  const idAhora = idDeRuta(location.hash);
+  const portadaFicha = () => document.querySelector('#app > .portada');
+  if (idAhora && !idAntes && !herramienta(location.hash)) {
+    // Entrar en la ficha: desde la tarjeta pulsada (o la primera de ese viaje).
+    const clic = ultimoClic && Date.now() - ultimoClic.en < 2000 && idDeRuta(ultimoClic.href) === idAhora ? ultimoClic.el : null;
+    conZoom(cambiarPantalla, elementoDeViaje(idAhora, clic), portadaFicha);
+  } else if (idAntes && !idAhora && !herramienta(anterior)) {
+    // Volver: la portada se encoge hasta su tarjeta (si está en la pantalla nueva).
+    conZoom(cambiarPantalla, portadaFicha(), () => elementoDeViaje(idAntes));
+  } else {
+    cambiarPantalla();
+  }
+  ultimoClic = null;
 });
 window.addEventListener('online', pintar);
 window.addEventListener('offline', pintar);

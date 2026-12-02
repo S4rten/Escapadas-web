@@ -22,6 +22,7 @@ import * as revision from './revision.js';
 import * as yAhoraQue from './yAhoraQue.js';
 import * as necesito from './necesito.js';
 import * as paradas from './paradas.js';
+import * as revistaViaje from './revistaViaje.js';
 import { vaisEnCoche } from '../zonasTrafico.js';
 import { htmlFoto, htmlCredito, archivoFoto, colorViaje, estadoViaje, htmlEstrellas } from './revista.js';
 
@@ -30,7 +31,9 @@ const HERRAMIENTAS = {
   revision: ['🩺', 'Revisión del viaje', (e) => revision.pintar(e)],
   yahoraque: ['🎲', '¿Y ahora qué?', (e) => yAhoraQue.pintar(e)],
   necesito: ['🆘', 'Necesito…', (e, extra) => necesito.pintar(e, extra)],
-  paradas: ['🚗', 'Paradas por el camino', (e) => paradas.pintar(e)]
+  paradas: ['🚗', 'Paradas por el camino', (e) => paradas.pintar(e)],
+  // La revista del viaje (como en el iPhone): portada para descargar o guardar en PDF.
+  revista: ['📰', 'La revista del viaje', (e) => revistaViaje.pintar(e)]
 };
 
 const PESTANAS = [
@@ -52,6 +55,7 @@ function herramientas(e) {
     html += boton('yahoraque') + boton('necesito', '/bano');
     if (vaisEnCoche(e)) html += boton('paradas');
   }
+  html += boton('revista');
   return html;
 }
 
@@ -169,6 +173,7 @@ export const acciones = {
   ...yAhoraQue.acciones,
   ...necesito.acciones,
   ...paradas.acciones,
+  ...revistaViaje.acciones,
 
   editarEscapada(el) {
     const e = buscarEscapada(el.dataset.id);

@@ -26,6 +26,13 @@ La web ya no parece una app de móvil estirada: está pensada para pantallas gra
 
 Todo lo que movéis o creáis se guarda en la nube y sale igual en los iPhones.
 
+## Lo nuevo del iPhone, también en la web
+
+- **Presupuesto por categorías** (pestaña Gastos › «Por categorías»): repartid el presupuesto entre comida, transporte, alojamiento, entradas y otros. Cada categoría tiene su barra: verde, ámbar desde el 80 % y roja si os pasáis. Sin reparto, una barra azul muestra qué parte del gasto se va en cada una. Se puede cambiar hasta el día antes de salir, como el presupuesto. Es el mismo dato que en el iPhone.
+- **📰 La revista del viaje** (botón en la portada de cada escapada): una portada de revista con la foto del destino, los días, planes, retos y lo gastado, vuestro momento favorito y hasta tres fotos de retos. Se crea en el navegador (1080 × 1620) y se descarga como imagen o se guarda en PDF («Guardar como PDF» en la ventana de imprimir). No se sube a ningún sitio.
+- **Transición zoom**: al abrir una escapada desde su tarjeta o su portada, la tarjeta crece hasta ser la portada de la ficha; al volver, se encoge. En navegadores sin «View Transitions» (o con menos movimiento activado), se cambia de pantalla sin animación.
+- **Fotos de retos liberadas desde el iPhone** (Ajustes › Diagnóstico › Liberar espacio): el reto sigue como conseguido y pone «La foto ya no está en la nube».
+
 ## Qué tiene (1ª tanda)
 
 - Entrar con el código del espacio, elegir «Soy …» para usar tu mismo ID, y pedir permiso si el espacio está cerrado.

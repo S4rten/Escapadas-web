@@ -389,6 +389,17 @@ export function cambiar(coleccion, id, campos) {
   setDoc(ref(coleccion, id), campos, { merge: true }).catch((e) => fallo(e, 'guardar'));
 }
 
+/**
+ * Cambia campos que son un mapa ENTERO (por ejemplo, el reparto del presupuesto):
+ * con `cambiar` se mezclarían las claves viejas con las nuevas y no se podría quitar
+ * ninguna. Así se sustituye el mapa completo, como hace el iPhone.
+ */
+export function reemplazarCampos(coleccion, id, campos) {
+  if (nube.modoPrueba) return simular(coleccion, id, (x) => ({ ...x, ...campos }));
+  if (!nube.codigo) return;
+  updateDoc(ref(coleccion, id), campos).catch((e) => fallo(e, 'guardar'));
+}
+
 /** Quita campos opcionales (por ejemplo, la hora de un plan). */
 export function quitarCampos(coleccion, id, nombres) {
   if (nube.modoPrueba) {

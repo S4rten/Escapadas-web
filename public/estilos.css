@@ -992,3 +992,43 @@ a.fila-aviso {
   .segmentado .texto-boton { display: none; }
   .rejilla { grid-template-columns: 1fr; }
 }
+
+/* ===== Lo nuevo del iPhone (revista del viaje, transición zoom) ===== */
+
+/* Transición zoom: la tarjeta crece hasta ser la portada de la ficha (y al volver, al revés). */
+::view-transition-group(zoom-viaje) {
+  animation-duration: .42s;
+  animation-timing-function: cubic-bezier(.2, .8, .2, 1);
+}
+::view-transition-old(zoom-viaje),
+::view-transition-new(zoom-viaje) {
+  height: 100%;
+  object-fit: cover;
+  overflow: hidden;
+}
+::view-transition-old(root),
+::view-transition-new(root) { animation-duration: .25s; }
+
+/* La revista del viaje: la portada como una hoja de papel. */
+.revista-hoja {
+  width: min(100%, 400px);
+  aspect-ratio: 2 / 3;
+  margin: 18px auto;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #f6f2ec;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .22);
+}
+.revista-hoja img { display: block; width: 100%; height: 100%; }
+.revista-hoja.esperando { display: grid; place-items: center; }
+.revista-hoja.esperando .cargando { color: #6f675e; }
+
+/* Al guardar en PDF solo se imprime la portada, en una hoja de su tamaño. */
+#impresion-revista { display: none; }
+@page revista { size: 360pt 540pt; margin: 0; }
+@media print {
+  body.imprimiendo-revista > :not(#impresion-revista) { display: none !important; }
+  body.imprimiendo-revista { background: #fff; margin: 0; }
+  body.imprimiendo-revista #impresion-revista { display: block; page: revista; }
+  #impresion-revista img { display: block; width: 360pt; height: 540pt; }
+}
