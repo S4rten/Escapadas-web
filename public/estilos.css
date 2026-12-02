@@ -1034,7 +1034,17 @@ a.fila-aviso {
 }
 
 /* La revista apaisada de pantalla grande (solo web): doble página 16:10. */
-.revista-hoja.ancha { width: min(100%, 1100px); aspect-ratio: 16 / 10; }
+/* Se sale de la columna de lectura: casi todo el ancho de la ventana, sin pasar del alto. */
+.revista-hoja.ancha {
+  width: min(96vw, calc((100vh - var(--alto-barra, 64px) - 40px) * 1.6));
+  min-width: min(100%, 640px);
+  aspect-ratio: 16 / 10;
+  position: relative;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-left: 0;
+  margin-right: 0;
+}
 @page revistaAncha { size: 960pt 600pt; margin: 0; }
 @media print {
   body.imprimiendo-revista #impresion-revista.apaisada { page: revistaAncha; }
