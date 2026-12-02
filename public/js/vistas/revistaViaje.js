@@ -13,11 +13,28 @@ import { totalDias, yaVivida, mediaValoracion, claveFoto } from '../modelos.js';
 import { urlFoto } from '../fotos.js';
 import { archivoFoto, colorViaje } from './revista.js';
 import { aviso } from '../ui.js';
+import { selloDe, imagenSello } from '../sellos.js';
+import { tipicoDe, tipicoGenerico } from '../tipicos.js';
+import { dibujarAncha } from './revistaAncha.js';
 
+// Dos formatos (solo en la web): «pantalla» = doble página apaisada (1920 × 1200), con lo
+// típico del sitio; «historia» = la portada 9:16 de siempre, como la del iPhone. Cada
+// navegador recuerda el que eligió; si no eligió, apaisada en pantallas grandes.
+const CLAVE_FORMATO = 'escapadas_formato_revista';
+function formatoActual() {
+  try {
+    const f = localStorage.getItem(CLAVE_FORMATO);
+    if (f === 'pantalla' || f === 'historia') return f;
+  } catch { /* sin almacenamiento */ }
+  return window.innerWidth >= 760 ? 'pantalla' : 'historia';
+}
+const claveHecha = (id, formato) => `${id}|${formato}`;
+
+// Formato 9:16 (el de las historias del móvil), como en el iPhone: 1080 × 1920 píxeles.
 const ANCHO = 360;          // puntos (como en el iPhone); la imagen sale a ×3
-const ALTO = 540;
+const ALTO = 640;
 const ESCALA = 3;
-const ALTO_FOTO = 318;
+const ALTO_FOTO = 320;
 
 const SERIF = '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif';
 const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -60,7 +77,7 @@ function planesSinRepetir(lista) {
  * Todo lo que sale en la portada. Si falta algo por llegar (la foto del destino o las
  * de los retos), devuelve { esperando: 'texto' } y lo pide: la pantalla se repinta sola.
  */
-function preparar(e) {
+function preparar(e, formato = 'historia') {
   const archivo = archivoFoto(e);
   if (archivo === null) return { esperando: 'Buscando la foto del destino…' };
 
@@ -86,7 +103,19 @@ function preparar(e) {
   let frase = momento || (e.recuerdo || '').trim();
   if (frase.length > 170) frase = `${frase.slice(0, 167)}…`;
 
+  // Para la apaisada: lo típico del sitio y, si no lo hay, lo mejor del propio viaje.
+  const extra = formato === 'pantalla' ? {
+    tipico: tipicoDe(e) || tipicoGenerico(colorViaje(e)),
+    mejores: (vivida ? planes.filter((a) => a.completada) : planes)
+      .filter((a) => (a.nombreSitio || '').trim())
+      .sort((a, b) => (a.dia || 0) - (b.dia || 0))
+      .slice(0, 3)
+      .map((a) => ['📍', a.nombreSitio.trim(), a.dia ? `Día ${a.dia}` : ''])
+  } : {};
+
   return {
+    formato,
+    ...extra,
     titulo: (e.titulo || '').trim() || e.destino || 'Escapada',
     destino: String(e.destino || '').split(',')[0].trim(),
     fechas: textoFechas(e),
@@ -102,12 +131,15 @@ function preparar(e) {
     media: mediaValoracion(e.valoracion),
     frase,
     esMomento: !!momento,
-    fotos
+    fotos,
+    sello: vivida ? selloDe(e) : null      // el sello del viaje, solo si ya lo vivisteis
   };
 }
 
 /** Lo que cambia la portada (sin las fotos en sí: basta con saber cuáles son). */
-const firmaDe = (d) => JSON.stringify({ ...d, fotos: d.fotos.map((f) => f.clave) });
+const firmaDe = (d) => JSON.stringify({
+  ...d, fotos: d.fotos.map((f) => f.clave), sello: d.sello ? `${d.sello.clave}|${d.sello.fecha}` : ''
+});
 
 // ----- El dibujo ---------------------------------------------------------------------------
 
@@ -224,6 +256,18 @@ function oscurecer(hex, f) {
 }
 
 async function dibujar(d) {
+  if (d.formato === 'pantalla') {
+    const herramientas = {
+      cargarImagen, urlDirecta, llenar, ajustar, unaLinea, recortar, cajaRedonda, espaciado, oscurecer, SERIF, SANS, C
+    };
+    try {
+      return await dibujarAncha(d, herramientas);
+    } catch {
+      // Si la foto no deja sacar la imagen, se rehace sin ella.
+      if (d.archivo) return dibujar({ ...d, archivo: '' });
+      throw new Error('sin imagen');
+    }
+  }
   const lienzo = document.createElement('canvas');
   lienzo.width = ANCHO * ESCALA;
   lienzo.height = ALTO * ESCALA;
@@ -232,8 +276,9 @@ async function dibujar(d) {
   ctx.textBaseline = 'alphabetic';
 
   // Las fotos primero (si alguna no llega, la portada sale igual sin ella).
-  const [portada, ...miniaturas] = await Promise.all([
+  const [portada, selloImg, ...miniaturas] = await Promise.all([
     d.archivo ? urlDirecta(d.archivo).then((u) => cargarImagen(u, true)) : null,
+    d.sello ? imagenSello(d.sello, 104 * ESCALA) : null,
     ...d.fotos.map((f) => cargarImagen(f.foto, false))
   ]);
 
@@ -330,36 +375,41 @@ async function dibujar(d) {
   const yRaya = ALTO_FOTO + 54;
   ctx.fillRect(m, yRaya, util, 1);
 
-  // El pie: sello, valoración y crédito de la foto.
+  // El pie: sello de la app, valoración y crédito de la foto.
   const radioSello = 12;
-  const yPie = ALTO - 14 - radioSello;          // centro de la fila del pie
-  const fotosAbajo = yPie - radioSello - 6;     // lo más abajo que pueden llegar las fotos
+  const yPie = ALTO - 16 - radioSello;          // centro de la fila del pie
   const fotosValidas = miniaturas.filter(Boolean);
 
-  // Vuestro momento favorito (o el recuerdo), como cita. Con fotos, en dos líneas como mucho.
-  let yCursor = yRaya + 10;
+  // Vuestro momento favorito (o el recuerdo), como cita, a todo lo ancho. El sello del
+  // viaje (ya vivido) se estampa al final encima del texto, como en un pasaporte (solo web).
+  const LADO_SELLO = 104;
+  const yBloque = yRaya + 10;
+  const anchoCita = util;
+  let yCursor = yBloque;
+  let altoCita = 0;
   if (d.frase) {
     const fuenteCita = (t) => `italic 400 ${t}px ${SERIF}`;
     const cita = ajustar(ctx, `«${d.frase}»`, {
-      fuente: fuenteCita, tamano: fotosValidas.length ? 14 : 15, ancho: util,
-      maxLineas: fotosValidas.length ? 2 : 4, minimo: 0.8
+      fuente: fuenteCita, tamano: 15, ancho: anchoCita, maxLineas: 3, minimo: 0.75
     });
+    altoCita = cita.lineas.length * cita.tamano * 1.22 + 18;
+    let y = yBloque;
     ctx.font = fuenteCita(cita.tamano);
     ctx.fillStyle = C.tinta;
     for (const l of cita.lineas) {
-      yCursor += cita.tamano * 1.2;
-      ctx.fillText(l, m, yCursor);
+      y += cita.tamano * 1.22;
+      ctx.fillText(l, m, y);
     }
-    yCursor += 13;
+    y += 15;
     ctx.font = `600 10px ${SANS}`;
     ctx.fillStyle = C.coral;
-    ctx.fillText(d.esMomento ? '— Vuestro momento favorito' : '— Vuestro recuerdo', m, yCursor);
-    yCursor += 8;
+    ctx.fillText(d.esMomento ? '— Vuestro momento favorito' : '— Vuestro recuerdo', m, y);
   }
+  if (d.frase) yCursor = yBloque + altoCita + 10;
 
-  // Hasta tres fotos de los retos.
+  // Hasta tres fotos de los retos (80 puntos).
   if (fotosValidas.length) {
-    const lado = Math.max(40, Math.min(70, fotosAbajo - yCursor));
+    const lado = 80;
     let x = m;
     for (const img of fotosValidas) {
       ctx.save();
@@ -369,6 +419,15 @@ async function dibujar(d) {
       ctx.restore();
       x += lado + 8;
     }
+  }
+
+  // El sello, estampado en tinta encima de la raya y la cita (no ocupa sitio propio).
+  if (selloImg) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.globalAlpha = 0.9;
+    ctx.drawImage(selloImg, ANCHO - m - LADO_SELLO + 8, yRaya + 4, LADO_SELLO, LADO_SELLO);
+    ctx.restore();
   }
 
   // Sello de la app: círculo coral con el avión.
@@ -408,16 +467,17 @@ async function dibujar(d) {
 }
 
 async function hacer(e, d, firma) {
-  haciendo.add(e.id);
+  const clave = claveHecha(e.id, d.formato);
+  haciendo.add(clave);
   try {
     const blob = await dibujar(d);
-    const anterior = hechas.get(e.id);
-    if (anterior) URL.revokeObjectURL(anterior.url);
-    hechas.set(e.id, { firma, blob, url: URL.createObjectURL(blob), titulo: d.titulo });
+    const anterior = hechas.get(clave);
+    if (anterior?.url) URL.revokeObjectURL(anterior.url);
+    hechas.set(clave, { firma, blob, url: URL.createObjectURL(blob), titulo: d.titulo, formato: d.formato });
   } catch {
-    hechas.set(e.id, { firma, error: true });
+    hechas.set(clave, { firma, error: true });
   } finally {
-    haciendo.delete(e.id);
+    haciendo.delete(clave);
     repintar();
   }
 }
@@ -431,17 +491,25 @@ function nombreArchivo(titulo) {
 // ----- La pantalla --------------------------------------------------------------------------
 
 export function pintar(e) {
-  const d = preparar(e);
+  const formato = formatoActual();
+  const d = preparar(e, formato);
+  const clase = formato === 'pantalla' ? 'revista-hoja ancha' : 'revista-hoja';
+  const selector = `
+    <div class="chips-ano" role="group" aria-label="Formato de la revista">
+      <a href="#" class="${formato === 'pantalla' ? 'activo' : ''}" data-accion="formatoRevista" data-formato="pantalla">🖥️ Pantalla grande</a>
+      <a href="#" class="${formato === 'historia' ? 'activo' : ''}" data-accion="formatoRevista" data-formato="historia">📱 Historia (9:16)</a>
+    </div>`;
   let hoja;
   let botones = '';
   if (d.esperando) {
-    hoja = `<div class="revista-hoja esperando"><div class="cargando">${esc(d.esperando)}</div></div>`;
+    hoja = `<div class="${clase} esperando"><div class="cargando">${esc(d.esperando)}</div></div>`;
   } else {
     const firma = firmaDe(d);
-    const hecha = hechas.get(e.id);
-    if ((!hecha || hecha.firma !== firma) && !haciendo.has(e.id)) setTimeout(() => hacer(e, d, firma), 0);
+    const clave = claveHecha(e.id, formato);
+    const hecha = hechas.get(clave);
+    if ((!hecha || hecha.firma !== firma) && !haciendo.has(clave)) setTimeout(() => hacer(e, d, firma), 0);
     if (hecha?.url) {
-      hoja = `<div class="revista-hoja"><img src="${hecha.url}" alt="Portada de la revista de ${esc(d.titulo)}"></div>`;
+      hoja = `<div class="${clase}"><img src="${hecha.url}" alt="Portada de la revista de ${esc(d.titulo)}"></div>`;
       const nombre = nombreArchivo(d.titulo);
       botones = `
         <div class="acciones" style="justify-content:center">
@@ -450,54 +518,73 @@ export function pintar(e) {
           ${navigator.canShare ? `<button data-accion="revistaCompartir" data-escapada="${esc(e.id)}">📤 Compartir</button>` : ''}
         </div>`;
     } else if (hecha?.error && hecha.firma === firma) {
-      hoja = '<div class="revista-hoja esperando"><div class="cargando">No se ha podido crear la revista.</div></div>';
+      hoja = `<div class="${clase} esperando"><div class="cargando">No se ha podido crear la revista.</div></div>`;
     } else {
-      hoja = '<div class="revista-hoja esperando"><div class="cargando">Maquetando la portada…</div></div>';
+      hoja = `<div class="${clase} esperando"><div class="cargando">Maquetando la portada…</div></div>`;
     }
   }
   return `
-    <p class="nota" style="margin-top:0">Una portada de revista con el resumen del viaje: la foto del destino, los números, vuestro momento favorito y las fotos de los retos.</p>
+    <p class="nota" style="margin-top:0">${formato === 'pantalla'
+    ? 'Una doble página de revista con el resumen del viaje: la foto del destino, lo típico del sitio, los números, vuestro momento favorito y las fotos de los retos.'
+    : 'Una portada de revista con el resumen del viaje, en formato de historia: la foto del destino, los números, vuestro momento favorito y las fotos de los retos.'}</p>
+    ${selector}
     ${hoja}
     ${botones}
     <p class="nota" style="text-align:center">Se crea en este navegador y no se sube a ningún sitio. Para el PDF, elegid «Guardar como PDF» en la ventana de imprimir.</p>`;
 }
 
+/**
+ * Guarda una portada en PDF: se imprime solo esa imagen, en una hoja de su mismo
+ * tamaño (360 × 640 puntos). `nombre` es el que propone el PDF. También lo usa el anuario.
+ */
+export function imprimirImagen(url, nombre, apaisada = false) {
+  const caja = document.createElement('div');
+  caja.id = 'impresion-revista';
+  if (apaisada) caja.className = 'apaisada';
+  const img = document.createElement('img');
+  img.alt = '';
+  img.src = url;
+  caja.append(img);
+  document.body.append(caja);
+  document.body.classList.add('imprimiendo-revista');
+  const quitar = () => {
+    document.body.classList.remove('imprimiendo-revista');
+    caja.remove();
+    window.removeEventListener('afterprint', quitar);
+  };
+  window.addEventListener('afterprint', quitar);
+  const imprimir = () => {
+    const titulo = document.title;
+    document.title = nombre;
+    window.print();
+    document.title = titulo;
+  };
+  if (img.complete) imprimir(); else img.onload = imprimir;
+}
+
+/** Comparte la imagen (en el móvil: WhatsApp, Fotos…). */
+export async function compartirImagen(blob, nombre, titulo) {
+  const archivo = new File([blob], `${nombre}.png`, { type: 'image/png' });
+  if (!navigator.canShare?.({ files: [archivo] })) {
+    aviso('Este navegador no puede compartir imágenes: descargadla.');
+    return;
+  }
+  try { await navigator.share({ files: [archivo], title: titulo }); } catch { /* cancelado */ }
+}
+
 export const acciones = {
   revistaPdf(el) {
-    const hecha = hechas.get(el.dataset.escapada);
-    if (!hecha?.url) return;
-    // Se imprime solo la portada, en una hoja de su mismo tamaño (360 × 540 puntos).
-    const caja = document.createElement('div');
-    caja.id = 'impresion-revista';
-    const img = document.createElement('img');
-    img.alt = '';
-    img.src = hecha.url;
-    caja.append(img);
-    document.body.append(caja);
-    document.body.classList.add('imprimiendo-revista');
-    const quitar = () => {
-      document.body.classList.remove('imprimiendo-revista');
-      caja.remove();
-      window.removeEventListener('afterprint', quitar);
-    };
-    window.addEventListener('afterprint', quitar);
-    const imprimir = () => {
-      const titulo = document.title;
-      document.title = nombreArchivo(hecha.titulo);      // nombre que propone el PDF
-      window.print();
-      document.title = titulo;
-    };
-    if (img.complete) imprimir(); else img.onload = imprimir;
+    const hecha = hechas.get(claveHecha(el.dataset.escapada, formatoActual()));
+    if (hecha?.url) imprimirImagen(hecha.url, nombreArchivo(hecha.titulo), hecha.formato === 'pantalla');
   },
 
-  async revistaCompartir(el) {
-    const hecha = hechas.get(el.dataset.escapada);
-    if (!hecha?.blob) return;
-    const archivo = new File([hecha.blob], `${nombreArchivo(hecha.titulo)}.png`, { type: 'image/png' });
-    if (!navigator.canShare?.({ files: [archivo] })) {
-      aviso('Este navegador no puede compartir imágenes: descargadla.');
-      return;
-    }
-    try { await navigator.share({ files: [archivo], title: hecha.titulo }); } catch { /* cancelado */ }
+  formatoRevista(el) {
+    try { localStorage.setItem(CLAVE_FORMATO, el.dataset.formato); } catch { /* sin almacenamiento */ }
+    repintar();
+  },
+
+  revistaCompartir(el) {
+    const hecha = hechas.get(claveHecha(el.dataset.escapada, formatoActual()));
+    if (hecha?.blob) compartirImagen(hecha.blob, nombreArchivo(hecha.titulo), hecha.titulo);
   }
 };

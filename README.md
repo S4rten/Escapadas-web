@@ -33,6 +33,27 @@ Todo lo que movéis o creáis se guarda en la nube y sale igual en los iPhones.
 - **Transición zoom**: al abrir una escapada desde su tarjeta o su portada, la tarjeta crece hasta ser la portada de la ficha; al volver, se encoge. En navegadores sin «View Transitions» (o con menos movimiento activado), se cambia de pantalla sin animación.
 - **Fotos de retos liberadas desde el iPhone** (Ajustes › Diagnóstico › Liberar espacio): el reto sigue como conseguido y pone «La foto ya no está en la nube».
 
+### Sellos, pasaporte y anuario (como en el iPhone)
+
+- **La revista ahora es 9:16** (1080 × 1920, para historias) y, si el viaje ya está vivido, lleva su **sello** al lado de la frase.
+- **Sellos** (`js/sellos.js`): los mismos que en el iPhone y con la misma «semilla», así que cada viaje tiene el mismo sello en los dos sitios. 73 ciudades del catálogo (26 con su monumento); el resto del mundo da el sello del país.
+- **🛂 Pasaporte de sellos** (`#/pasaporte`, desde la tira de sellos en Recuerdos): todos los sellos, con «×2» si repetisteis destino. Pulsar un sello abre su escapada; con ↻ o el botón derecho se vuelve a sellar. «Ver los N que os faltan» enseña en gris las ciudades del catálogo que quedan.
+- **¡Sello conseguido!**: la primera vez que abrís la web después de terminar una escapada (hasta 45 días después), cae su sello con una onda de tinta. Se apunta en cada navegador. Si tenéis «menos movimiento» activado, aparece sin animación.
+- **📖 Vuestro año en escapadas** (`#/anuario`, botón en Recuerdos): portada 1080 × 1920 con escapadas, días fuera, países, retos, hasta seis sellos, la mejor valorada, el mes más viajero y lo gastado. Se elige el año y se descarga, se guarda en PDF o se comparte.
+- Nunca cuentan las sorpresas que aún están ocultas para quien mira.
+
+### La revista en pantalla grande (solo web)
+
+- **🖥️ Pantalla grande**: una doble página apaisada (1920 × 1200).
+  - A la izquierda, la foto con el título y las fotos de los retos colgadas como polaroids.
+  - A la derecha, una cenefa típica del sitio (azulejos de Lisboa y Madrid, trencadís de Barcelona, grecas de Atenas, seigaiha de Japón…), la frase del lugar («Saudade», «De Madrid al cielo»…), los números, vuestro momento favorito y «Lo que no podía faltar» (bocata de calamares, pastel de nata…).
+  - Si sobra sitio, una postal «Recuerdo de…».
+- **📱 Historia (9:16)**: la portada de siempre, como la del iPhone.
+- Cada navegador recuerda el formato elegido. Si no se ha elegido ninguno, sale apaisada en pantallas grandes y 9:16 en el móvil.
+- **El sello va estampado encima del texto**, en tinta, como en un pasaporte, y no ocupa sitio propio.
+- Lo típico está en `js/tipicos.js`: las 73 ciudades del catálogo de sellos y unos 40 países. Si el destino no está en la lista, se usa lo del país; y si tampoco está, «Lo mejor del viaje» con vuestros planes.
+- La app del iPhone no cambia.
+
 ## Qué tiene (1ª tanda)
 
 - Entrar con el código del espacio, elegir «Soy …» para usar tu mismo ID, y pedir permiso si el espacio está cerrado.

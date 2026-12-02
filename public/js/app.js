@@ -28,10 +28,11 @@ import * as estadisticas from './vistas/estadisticas.js';
 import { montarMapas } from './mapas.js';
 import * as billetes from './vistas/billetes.js';
 import * as calendario from './vistas/calendario.js';
+import * as pasaporte from './vistas/pasaporte.js';
 
 import { accionesComunes } from './vistas/comunes.js';
 
-const vistas = [bienvenida, proximas, detalle, ajustes, deseos, hucha, fechas, mapa, estadisticas, billetes, calendario];
+const vistas = [bienvenida, proximas, detalle, ajustes, deseos, hucha, fechas, mapa, estadisticas, billetes, calendario, pasaporte];
 const acciones = Object.assign({}, accionesComunes, ...vistas.map((v) => v.acciones || {}));
 
 function rutaActual() {
@@ -69,7 +70,7 @@ function pintarBarra(partes) {
         <a href="#/" class="${['', 'e', 'huchas', 'hucha'].includes(seccion) ? 'activa' : ''}">Escapadas</a>
         <a href="#/calendario" class="${activa('calendario')}">Calendario</a>
         <a href="#/mapa" class="${activa('mapa')}">Mapa</a>
-        <a href="#/recuerdos" class="${['recuerdos', 'estadisticas'].includes(seccion) ? 'activa' : ''}">Recuerdos</a>
+        <a href="#/recuerdos" class="${['recuerdos', 'estadisticas', 'pasaporte', 'anuario'].includes(seccion) ? 'activa' : ''}">Recuerdos</a>
         <a href="#/deseos" class="${activa('deseos')}">Deseos</a>
         <a href="#/ajustes" class="${['ajustes', 'fechas'].includes(seccion) ? 'activa' : ''}" title="Ajustes">⚙️</a>
       </nav>
@@ -127,6 +128,10 @@ function pintar() {
     html = estadisticas.pintar();
   } else if (partes[0] === 'calendario') {
     html = calendario.pintar(partes[1]);
+  } else if (partes[0] === 'pasaporte') {
+    html = pasaporte.pintarPasaporte();
+  } else if (partes[0] === 'anuario') {
+    html = pasaporte.pintarAnuario(partes[1]);
   } else {
     html = proximas.pintar();
   }
@@ -172,6 +177,8 @@ function pintar() {
   montarMapas();
   // La ventana de billetes, si está abierta (billetes.js).
   billetes.refrescar();
+  // ¡Sello conseguido!: si acaba de terminar una escapada, cae su sello (pasaporte.js).
+  pasaporte.revisarSellos();
 }
 
 // ----- Acciones: cualquier elemento con data-accion="nombre" ---------------------------

@@ -16,6 +16,7 @@ import { pedirEntrada, cancelarPeticion } from '../nube.js';
 import * as fechas from './fechas.js';
 import * as hucha from './hucha.js';
 import { htmlFoto, htmlCredito, archivoFoto, colorViaje, tarjetaViaje, cabeceraSeccion } from './revista.js';
+import { htmlTiraRecuerdos } from './pasaporte.js';
 
 const enlace = (e) => `#/e/${encodeURIComponent(e.id)}/plan`;
 
@@ -182,11 +183,13 @@ function novedades() {
 
 export function pintarRecuerdos() {
   const vividas = nube.datos.escapadas.filter(yaVivida).sort((a, b) => b.fechaInicio - a.fechaInicio);
-  let html = cabeceraSeccion('Recuerdos', 'Lo que ya habéis vivido', '<a class="boton" href="#/estadisticas">📊 Estadísticas</a>', { primera: true });
+  let html = cabeceraSeccion('Recuerdos', 'Lo que ya habéis vivido', `${vividas.length ? '<a class="boton" href="#/anuario">📖 Vuestro año</a> ' : ''}<a class="boton" href="#/estadisticas">📊 Estadísticas</a>`, { primera: true });
   if (!nube.escapadasCargadas) return html + '<div class="cargando">Conectando…</div>';
   if (!vividas.length) {
     return html + '<div class="tarjeta vacio-grande"><div class="emoji">📷</div><h3>Aún no hay recuerdos</h3><p class="nota">Cuando terminéis vuestra primera escapada, aparecerá aquí.</p></div>';
   }
+  // El pasaporte de sellos (pasaporte.js).
+  html += htmlTiraRecuerdos();
   const porAno = {};
   for (const e of vividas) (porAno[e.fechaInicio.getFullYear()] ||= []).push(e);
   for (const ano of Object.keys(porAno).sort((a, b) => b - a)) {
