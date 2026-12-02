@@ -352,8 +352,27 @@ function limpiarNovedadesAntiguas() {
   lote.commit().catch(() => {});
 }
 
+/**
+ * MODO DE PRUEBA (solo para probar la web en el ordenador con datos inventados, sin la nube):
+ * si `nube.modoPrueba` es true, los cambios se aplican solo en memoria. En la web publicada
+ * nunca está activado.
+ */
+function simular(coleccion, id, cambio) {
+  const lista = nube.datos[coleccion] || (nube.datos[coleccion] = []);
+  const i = lista.findIndex((x) => x.id === id);
+  if (cambio === null) {
+    if (i >= 0) lista.splice(i, 1);
+  } else if (i >= 0) {
+    lista[i] = cambio(lista[i]);
+  } else {
+    lista.push(cambio({ id }));
+  }
+  cambiado();
+}
+
 /** Crea o reemplaza un documento completo (elementos nuevos). Anota la novedad si es nuevo. */
 export function guardar(coleccion, valor, anotar = true) {
+  if (nube.modoPrueba) return simular(coleccion, valor.id, () => ({ ...valor }));
   if (!nube.codigo) return;
   const yaExiste = (nube.datos[coleccion] || []).some((x) => x.id === valor.id);
   if (anotar && !yaExiste) {
@@ -365,12 +384,20 @@ export function guardar(coleccion, valor, anotar = true) {
 
 /** Cambia solo algunos campos (no pisa lo que la web no conoce, como las fotos o el mapa). */
 export function cambiar(coleccion, id, campos) {
+  if (nube.modoPrueba) return simular(coleccion, id, (x) => ({ ...x, ...campos }));
   if (!nube.codigo) return;
   setDoc(ref(coleccion, id), campos, { merge: true }).catch((e) => fallo(e, 'guardar'));
 }
 
 /** Quita campos opcionales (por ejemplo, la hora de un plan). */
 export function quitarCampos(coleccion, id, nombres) {
+  if (nube.modoPrueba) {
+    return simular(coleccion, id, (x) => {
+      const y = { ...x };
+      for (const n of nombres) delete y[n];
+      return y;
+    });
+  }
   if (!nube.codigo) return;
   const campos = {};
   for (const n of nombres) campos[n] = deleteField();
@@ -385,6 +412,7 @@ export function votar(coleccion, id, miId, valor) {
 }
 
 export function borrar(coleccion, id) {
+  if (nube.modoPrueba) return simular(coleccion, id, null);
   if (!nube.codigo) return;
   deleteDoc(ref(coleccion, id)).catch((e) => fallo(e, 'borrar'));
 }

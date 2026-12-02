@@ -134,19 +134,22 @@ function turnoNominatim() {
   return turno;
 }
 
-/** Lugares que encajan con lo escrito: [{ nombre, detalle, lat, lon }]. */
+/** Lugares que encajan con lo escrito: [{ nombre, detalle, lat, lon, pais }]. */
 export async function buscarDirecciones(texto, limite = 5) {
   const q = String(texto || '').trim();
   if (q.length < 3) return [];
   await turnoNominatim();
   try {
-    const params = new URLSearchParams({ format: 'jsonv2', q, limit: String(limite), 'accept-language': 'es', addressdetails: '0' });
+    const params = new URLSearchParams({ format: 'jsonv2', q, limit: String(limite), 'accept-language': 'es', addressdetails: '1' });
     const r = await fetch(`https://nominatim.openstreetmap.org/search?${params}`);
     if (!r.ok) return null;
     const lista = await r.json();
     return lista.map((x) => {
       const partes = String(x.display_name || '').split(',').map((p) => p.trim());
-      return { nombre: x.name || partes[0] || q, detalle: partes.slice(1, 4).join(', '), lat: Number(x.lat), lon: Number(x.lon) };
+      return {
+        nombre: x.name || partes[0] || q, detalle: partes.slice(1, 4).join(', '),
+        lat: Number(x.lat), lon: Number(x.lon), pais: String(x.address?.country_code || '').toUpperCase()
+      };
     }).filter((x) => Number.isFinite(x.lat) && Number.isFinite(x.lon));
   } catch {
     return null;

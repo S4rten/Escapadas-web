@@ -6,6 +6,26 @@ la web sale en los iPhones y al revés.
 
 No necesita compilarse: son archivos HTML, CSS y JavaScript dentro de `public/`.
 
+## Rediseño para ordenador (estilo revista de viajes)
+
+La web ya no parece una app de móvil estirada: está pensada para pantallas grandes
+(y en el móvil se recoloca en una columna).
+
+- **Portadas con la foto del destino** a toda la anchura (inicio y cada escapada), tarjetas con foto para las próximas escapadas y los recuerdos, y titulares con letra de revista. Las fotos son las de Wikidata/Wikipedia (Wikimedia Commons, con su crédito); solo se envía el nombre del destino. Las sorpresas nunca llevan foto.
+- **El plan como horario**: los días en columnas, uno al lado de otro, y las horas hacia abajo.
+  - **Arrastrad los planes con el ratón** a otro día o a otra hora (se redondea al cuarto de hora). Soltarlos en «Sin hora» les quita la hora.
+  - **Arrastrad las ideas** (botón «💡 Ideas») al día y la hora que queráis.
+  - **Doble clic** en una hora libre (o ＋ en el día) para añadir un plan.
+  - Después de mover algo sale **«Deshacer»** unos segundos.
+  - Los vuelos, trenes, hoteles, entradas y el coche salen en su hora, rayados: se tocan para editarlos.
+  - Con el botón «☰ Lista» se vuelve a la lista de siempre.
+- **Línea de tiempo** de cada escapada: vuelos, trenes, alojamiento, coche, entradas y planes en barras sobre los días, con la raya roja de «ahora».
+- **Mapa grande del viaje**: los planes de cada día en su color, con filtro por día y la ruta en Google Maps.
+- **Calendario** (arriba): el mes con todas las escapadas en barras de colores y las fechas especiales. **Arrastrad sobre los días** para crear una escapada con esas fechas.
+- Arreglado: al escribir solo el destino («Toledo», «Mérida», «Asturias»…), ahora se prefiere el de España, como en el iPhone (antes podía salir Toledo de Ohio).
+
+Todo lo que movéis o creáis se guarda en la nube y sale igual en los iPhones.
+
 ## Qué tiene (1ª tanda)
 
 - Entrar con el código del espacio, elegir «Soy …» para usar tu mismo ID, y pedir permiso si el espacio está cerrado.

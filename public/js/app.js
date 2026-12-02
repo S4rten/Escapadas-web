@@ -8,6 +8,9 @@
 //   #/deseos           Wishlist
 //   #/huchas           Huchas · #/hucha/{id} una hucha
 //   #/fechas           Fechas especiales
+//   #/calendario       Calendario del mes · #/calendario/2026-12 otro mes
+// Mientras se arrastra algo (un plan en el horario, días en el calendario) no se
+// repinta: se repinta al soltar, para no cortar el arrastre.
 // ============================================================================
 
 import { nube, iniciar, conectar, alCambiar } from './nube.js';
@@ -24,10 +27,11 @@ import * as mapa from './vistas/mapa.js';
 import * as estadisticas from './vistas/estadisticas.js';
 import { montarMapas } from './mapas.js';
 import * as billetes from './vistas/billetes.js';
+import * as calendario from './vistas/calendario.js';
 
 import { accionesComunes } from './vistas/comunes.js';
 
-const vistas = [bienvenida, proximas, detalle, ajustes, deseos, hucha, fechas, mapa, estadisticas, billetes];
+const vistas = [bienvenida, proximas, detalle, ajustes, deseos, hucha, fechas, mapa, estadisticas, billetes, calendario];
 const acciones = Object.assign({}, accionesComunes, ...vistas.map((v) => v.acciones || {}));
 
 function rutaActual() {
@@ -57,22 +61,43 @@ function pintarBarra(partes) {
   const activa = (s) => (seccion === s ? 'activa' : '');
   barra.innerHTML = `
     <div class="dentro">
-      <a class="marca" href="#/" title="${esc(texto)}" style="color:inherit">
-        <span class="punto" style="background:${color}"></span> ✈️ <span class="texto-marca">Escapadas</span>
+      <a class="marca" href="#/" title="${esc(texto)}">
+        <span class="punto" style="background:${color}"></span>
+        <span>✈️ <span class="texto-marca">Nuestras <em>Escapadas</em></span></span>
       </a>
       <nav>
-        <a href="#/" class="${['', 'e', 'huchas', 'hucha'].includes(seccion) ? 'activa' : ''}">Próximas</a>
-        <a href="#/recuerdos" class="${['recuerdos', 'estadisticas'].includes(seccion) ? 'activa' : ''}">Recuerdos</a>
+        <a href="#/" class="${['', 'e', 'huchas', 'hucha'].includes(seccion) ? 'activa' : ''}">Escapadas</a>
+        <a href="#/calendario" class="${activa('calendario')}">Calendario</a>
         <a href="#/mapa" class="${activa('mapa')}">Mapa</a>
+        <a href="#/recuerdos" class="${['recuerdos', 'estadisticas'].includes(seccion) ? 'activa' : ''}">Recuerdos</a>
         <a href="#/deseos" class="${activa('deseos')}">Deseos</a>
         <a href="#/ajustes" class="${['ajustes', 'fechas'].includes(seccion) ? 'activa' : ''}" title="Ajustes">⚙️</a>
       </nav>
     </div>`;
 }
 
+/** Ancho de la página: las de la «revista» a todo lo ancho; las de leer y rellenar, más estrechas. */
+function anchoDe(partes) {
+  if (!sesion.estaConfigurada || !nube.lista) return 'lectura';
+  return ['', 'e', 'recuerdos', 'calendario', 'mapa'].includes(partes[0] || '') ? '' : 'lectura';
+}
+
+let repintarAlSoltar = false;
+window.addEventListener('escapadas:fin-arrastre', () => {
+  if (repintarAlSoltar) {
+    repintarAlSoltar = false;
+    pintar();
+  }
+});
+
 // ----- Repintado (conserva el campo en el que se está escribiendo) ---------------------
 
 function pintar() {
+  // Arrastrando un plan o eligiendo días: se repinta al soltar.
+  if (document.body.dataset.arrastrando) {
+    repintarAlSoltar = true;
+    return;
+  }
   const app = document.getElementById('app');
   const partes = rutaActual();
   pintarBarra(partes);
@@ -100,6 +125,8 @@ function pintar() {
     html = mapa.pintar();
   } else if (partes[0] === 'estadisticas') {
     html = estadisticas.pintar();
+  } else if (partes[0] === 'calendario') {
+    html = calendario.pintar(partes[1]);
   } else {
     html = proximas.pintar();
   }
@@ -112,8 +139,23 @@ function pintar() {
     if (el.type !== 'checkbox') guardados[el.id] = el.value;
   });
   const inicioSel = idActivo && 'selectionStart' in activo ? activo.selectionStart : null;
+  // Tampoco se pierde hasta dónde se había desplazado el horario o la línea de tiempo.
+  const desplazados = {};
+  app.querySelectorAll('[data-scroll-id]').forEach((el) => { desplazados[el.dataset.scrollId] = el.scrollLeft; });
 
+  app.className = anchoDe(partes);
   app.innerHTML = html;
+
+  app.querySelectorAll('[data-scroll-id]').forEach((el) => {
+    const id = el.dataset.scrollId;
+    if (id in desplazados) {
+      el.scrollLeft = desplazados[id];
+    } else {
+      // La primera vez, el horario se abre en el día de hoy (si el viaje está en curso).
+      const hoy = el.querySelector('[data-scroll-a]');
+      if (hoy) el.scrollLeft = Math.max(0, hoy.offsetLeft - 58);
+    }
+  });
 
   for (const [id, valor] of Object.entries(guardados)) {
     const el = document.getElementById(id);

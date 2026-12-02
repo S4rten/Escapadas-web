@@ -12,9 +12,29 @@ let temporizador = null;
 export function aviso(texto) {
   const caja = document.getElementById('aviso');
   caja.textContent = texto;
+  caja.classList.remove('con-accion');
   caja.classList.add('visible');
   clearTimeout(temporizador);
   temporizador = setTimeout(() => caja.classList.remove('visible'), 2600);
+}
+
+/** Aviso con un botón (por ejemplo «Deshacer»), que dura un poco más. */
+export function avisoConAccion(texto, textoBoton, accion) {
+  const caja = document.getElementById('aviso');
+  caja.textContent = '';
+  const span = document.createElement('span');
+  span.textContent = texto;
+  const boton = document.createElement('button');
+  boton.type = 'button';
+  boton.textContent = textoBoton;
+  boton.addEventListener('click', () => {
+    caja.classList.remove('visible', 'con-accion');
+    accion();
+  }, { once: true });
+  caja.append(span, boton);
+  caja.classList.add('visible', 'con-accion');
+  clearTimeout(temporizador);
+  temporizador = setTimeout(() => caja.classList.remove('visible', 'con-accion'), 6000);
 }
 
 export const confirmar = (texto) => window.confirm(texto);

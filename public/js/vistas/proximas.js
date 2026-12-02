@@ -1,17 +1,21 @@
 // ============================================================================
-// PRÓXIMAS (cuenta atrás, viaje en curso y el resto) y RECUERDOS (ya vividas).
+// INICIO («revista»): portada con la foto de la escapada en curso o de la próxima,
+// el resto de escapadas en tarjetas con foto, los últimos recuerdos y, al lado,
+// la fecha especial, la hucha y la actividad reciente.
+// RECUERDOS: las escapadas ya vividas por años, con su valoración.
 // ============================================================================
 
 import { nube, actividadesDe } from '../nube.js';
 import { sesion } from '../sesion.js';
 import { esc, fechaLarga, hora, diasEntre } from '../util.js';
 import {
-  yaVivida, sorpresaOculta, diasHastaInicio, diaDelViaje, totalDias, mediaValoracion, fechaRevelacion
+  yaVivida, sorpresaOculta, diasHastaInicio, diaDelViaje, totalDias, fechaRevelacion
 } from '../modelos.js';
 import { htmlPedirEntrada, htmlSolicitudes, abrirFormularioEscapada, textoFechas } from './comunes.js';
 import { pedirEntrada, cancelarPeticion } from '../nube.js';
 import * as fechas from './fechas.js';
 import * as hucha from './hucha.js';
+import { htmlFoto, htmlCredito, archivoFoto, colorViaje, tarjetaViaje, cabeceraSeccion } from './revista.js';
 
 const enlace = (e) => `#/e/${encodeURIComponent(e.id)}/plan`;
 
@@ -25,22 +29,7 @@ function avisos() {
   if (!navigator.onLine) html += '<div class="banner info">📴 Sin conexión. Podéis seguir usando la web: los cambios se suben al volver la conexión.</div>';
   html += htmlSolicitudes();
   if (nube.accesoDenegado) html += htmlPedirEntrada('pxPedir', 'pxCancelarPeticion');
-  return html;
-}
-
-function tarjetaHoy(e) {
-  const dia = diaDelViaje(e, new Date());
-  const planes = actividadesDe(e.id).filter((a) => a.dia === dia).sort(ordenPlan);
-  return `
-    <div class="tarjeta hoy" data-accion="abrir" data-href="${enlace(e)}">
-      <div class="sub">¡Ya estáis de escapada! · Día ${dia} de ${totalDias(e)}</div>
-      <h3 style="font-size:22px;margin:4px 0 10px">${esc(e.icono)} ${esc(e.titulo)}</h3>
-      ${planes.length ? planes.slice(0, 5).map((a) => `
-        <div style="display:flex;gap:8px;padding:3px 0;${a.completada ? 'opacity:.6;text-decoration:line-through' : ''}">
-          <span style="width:48px">${a.todoElDia ? 'Todo' : a.hora ? hora(a.hora) : '·'}</span>
-          <span>${esc(a.nombreSitio)}</span>
-        </div>`).join('') : '<div class="sub">No hay planes para hoy. ¡Día libre!</div>'}
-    </div>`;
+  return html ? `<div style="margin-bottom:20px">${html}</div>` : '';
 }
 
 export function ordenPlan(a, b) {
@@ -53,76 +42,122 @@ export function ordenPlan(a, b) {
   return (a.creadaEn || 0) - (b.creadaEn || 0);
 }
 
-function tarjetaCuentaAtras(e) {
-  const oculta = sorpresaOculta(e, sesion.miId);
-  const dias = diasHastaInicio(e);
-  const titulo = oculta ? '🎁 Plan sorpresa' : `${esc(e.icono)} ${esc(e.titulo)}`;
-  const sub = oculta
-    ? `Destino secreto hasta el ${esc(fechaLarga(fechaRevelacion(e)))}${e.pistaSorpresa ? ` · Pista: ${esc(e.pistaSorpresa)}` : ''}`
-    : `${esc(e.destino || '')}${e.destino ? ' · ' : ''}${esc(textoFechas(e))}`;
+// ----- Portada ------------------------------------------------------------------------------
+
+/** Portada del viaje en curso: la foto, y los planes de hoy en un panel. */
+function portadaEnCurso(e) {
+  const dia = diaDelViaje(e, new Date());
+  const planes = actividadesDe(e.id).filter((a) => a.dia === dia).sort(ordenPlan);
+  const ruta = `#/e/${encodeURIComponent(e.id)}`;
   return `
-    <div class="tarjeta cuenta-atras" data-accion="abrir" data-href="${enlace(e)}">
-      <div class="sub">PRÓXIMA ESCAPADA</div>
-      <h3 style="font-size:22px;margin:4px 0">${titulo}</h3>
-      <div class="sub">${sub}</div>
-      <div class="cajas">
-        <div class="caja"><b>${dias}</b>${dias === 1 ? 'día' : 'días'}</div>
-        <div class="caja"><b>${totalDias(e)}</b>${totalDias(e) === 1 ? 'día de viaje' : 'días de viaje'}</div>
+    <section class="portada ${archivoFoto(e) ? '' : 'sin-foto'}" style="--color:${colorViaje(e)}">
+      ${archivoFoto(e) ? htmlFoto(e, 'portada') : `<div class="marca-agua">${esc(e.icono)}</div>`}
+      <div class="dentro">
+        <div>
+          <div class="kicker">Ahora mismo · Día ${dia} de ${totalDias(e)}</div>
+          <div class="titular">${esc(e.titulo)}</div>
+          <div class="entradilla">${esc(e.destino || '')}${e.destino ? ' · ' : ''}${esc(textoFechas(e))}</div>
+          <div class="pildoras">
+            <a class="pildora principal" href="${ruta}/plan">📅 El plan de hoy</a>
+            <a class="pildora" href="${ruta}/yahoraque">🎲 ¿Y ahora qué?</a>
+            <a class="pildora" href="${ruta}/necesito/bano">🆘 Necesito…</a>
+          </div>
+        </div>
+        <div class="panel-cristal">
+          <div class="kicker" style="margin-bottom:8px">Hoy</div>
+          ${planes.length ? planes.slice(0, 6).map((a) => `
+            <div class="linea-hoy ${a.completada ? 'hecha' : ''}">
+              <span>${a.todoElDia ? 'Todo' : a.hora ? hora(a.hora) : '·'}</span><span>${esc(a.nombreSitio)}</span>
+            </div>`).join('') + (planes.length > 6 ? `<div class="linea-hoy" style="opacity:.75">y ${planes.length - 6} más…</div>` : '')
+            : '<div style="opacity:.85">No hay planes para hoy. ¡Día libre!</div>'}
+        </div>
       </div>
-    </div>`;
+      ${htmlCredito(e)}
+    </section>`;
 }
 
-function fila(e, conValoracion = false) {
+/** Portada de la próxima escapada, con la cuenta atrás. */
+function portadaProxima(e) {
   const oculta = sorpresaOculta(e, sesion.miId);
-  const media = conValoracion ? mediaValoracion(e.valoracion) : null;
-  let derecha = '';
-  if (conValoracion) derecha = media ? `⭐️ ${media.toFixed(1).replace('.', ',')}` : '';
-  else {
-    const d = diasHastaInicio(e);
-    derecha = d === 0 ? 'Hoy' : `en ${d} ${d === 1 ? 'día' : 'días'}`;
-  }
+  const dias = diasHastaInicio(e);
+  const duracion = totalDias(e);
+  const planes = actividadesDe(e.id).length;
   return `
-    <div class="fila pulsable" data-accion="abrir" data-href="${enlace(e)}">
-      <div class="icono">${oculta ? '🎁' : esc(e.icono)}</div>
-      <div class="cuerpo">
-        <div class="titulo">${oculta ? 'Plan sorpresa' : esc(e.titulo)}</div>
-        <div class="sub">${oculta ? 'Destino secreto · ' : (e.destino ? `${esc(e.destino)} · ` : '')}${esc(textoFechas(e))}</div>
+    <section class="portada ${archivoFoto(e) ? '' : 'sin-foto'}" style="--color:${colorViaje(e)}">
+      ${archivoFoto(e) ? htmlFoto(e, 'portada') : `<div class="marca-agua">${oculta ? '🎁' : esc(e.icono)}</div>`}
+      <div class="dentro">
+        <div>
+          <div class="kicker">${oculta ? 'Próxima escapada · Sorpresa' : 'Próxima escapada'}</div>
+          <div class="titular">${oculta ? 'Plan sorpresa' : esc(e.titulo)}</div>
+          <div class="entradilla">${oculta
+            ? `Destino secreto hasta el ${esc(fechaLarga(fechaRevelacion(e)))}${e.pistaSorpresa ? ` · Pista: ${esc(e.pistaSorpresa)}` : ''}`
+            : `${esc(e.destino || '')}${e.destino ? ' · ' : ''}${esc(textoFechas(e))}`}</div>
+          <div class="cuenta">
+            <div><b>${dias}</b>${dias === 1 ? 'día para salir' : 'días para salir'}</div>
+            <div><b>${duracion}</b>${duracion === 1 ? 'día de viaje' : 'días de viaje'}</div>
+            ${oculta ? '' : `<div><b>${planes}</b>${planes === 1 ? 'plan' : 'planes'}</div>`}
+          </div>
+          <div class="pildoras"><a class="pildora principal" href="${enlace(e)}">Abrir la escapada ›</a></div>
+        </div>
       </div>
-      <div class="derecha">${esc(derecha)}</div>
-    </div>`;
+      ${htmlCredito(e)}
+    </section>`;
 }
+
+function portadaVacia() {
+  return `
+    <section class="portada sin-foto" style="--color:#ff6b4a">
+      <div class="marca-agua">✈️</div>
+      <div class="dentro">
+        <div>
+          <div class="kicker">Nuestras escapadas</div>
+          <div class="titular">¿Cuál será la próxima?</div>
+          <div class="entradilla">Añadid vuestro próximo viaje o plan de fin de semana.</div>
+          <div class="pildoras"><button class="pildora principal" data-accion="nuevaEscapada">＋ Crear una escapada</button></div>
+        </div>
+      </div>
+    </section>`;
+}
+
+// ----- Inicio -------------------------------------------------------------------------------
 
 export function pintar() {
   const lista = proximas();
   const enCurso = lista.find((e) => diaDelViaje(e, new Date()) !== null && !sorpresaOculta(e, sesion.miId));
   const restantes = lista.filter((e) => e.id !== enCurso?.id);
-  let html = `<div style="display:flex;align-items:center;justify-content:space-between">
-      <h1>Escapadas</h1>
-      <button class="principal" data-accion="nuevaEscapada">＋ Nueva</button>
-    </div>`;
-  html += avisos();
-  if (enCurso) html += tarjetaHoy(enCurso);
-  // Aniversario o cumpleaños cerca (fechas.js).
-  html += fechas.htmlTarjeta();
+  const destacada = enCurso || restantes[0];
 
-  if (restantes.length) {
-    html += tarjetaCuentaAtras(restantes[0]);
-    if (restantes.length > 1) {
-      html += `<h2>En el horizonte</h2><div class="lista">${restantes.slice(1).map((e) => fila(e)).join('')}</div>`;
-    }
-  } else if (!nube.escapadasCargadas && !nube.accesoDenegado) {
-    html += '<div class="cargando">Conectando…</div>';
-  } else if (!enCurso && nube.escapadasCargadas) {
-    html += `<div class="tarjeta" style="text-align:center;padding:40px 16px">
-        <div style="font-size:44px">✈️</div>
-        <h3>Sin escapadas próximas</h3>
-        <p class="nota">Añadid vuestro próximo viaje o plan de fin de semana.</p>
-        <button class="principal" data-accion="nuevaEscapada">Crear primer plan</button>
-      </div>`;
+  let html = '';
+  if (!nube.escapadasCargadas && !nube.accesoDenegado) return avisos() + '<div class="cargando">Conectando…</div>';
+  if (nube.accesoDenegado) return `<div class="lectura">${avisos()}</div>`;
+
+  html += destacada ? (enCurso ? portadaEnCurso(enCurso) : portadaProxima(destacada)) : portadaVacia();
+  html += `<div style="height:8px"></div>${avisos()}`;
+
+  const otras = enCurso ? restantes : restantes.slice(1);
+  const vividas = nube.datos.escapadas.filter(yaVivida).sort((a, b) => b.fechaInicio - a.fechaInicio).slice(0, 3);
+
+  html += '<div class="inicio"><div>';
+  html += cabeceraSeccion('En el horizonte', otras.length ? 'Próximas escapadas' : 'Nada más en el horizonte',
+    '<button class="principal" data-accion="nuevaEscapada">＋ Nueva escapada</button>');
+  html += otras.length
+    ? `<div class="rejilla">${otras.map((e) => tarjetaViaje(e)).join('')}</div>`
+    : `<div class="tarjeta vacio-grande"><div class="emoji">🧭</div><h3>¿Y después?</h3>
+        <p class="nota">Apuntad la siguiente escapada, aunque solo sea una idea, o mirad la lista de deseos.</p>
+        <div class="acciones" style="justify-content:center"><a class="boton" href="#/deseos">⭐️ Ver los deseos</a><a class="boton" href="#/calendario">📅 Abrir el calendario</a></div></div>`;
+
+  if (vividas.length) {
+    html += cabeceraSeccion('Recuerdos', 'Lo último que vivisteis', '<a class="boton" href="#/recuerdos">Ver todos ›</a>');
+    html += `<div class="rejilla">${vividas.map((e) => tarjetaViaje(e, { recuerdo: true })).join('')}</div>`;
   }
-  // Hucha común para la próxima escapada (hucha.js).
-  if (nube.escapadasCargadas) html += hucha.htmlTarjeta();
-  html += novedades();
+  html += '</div>';
+
+  // Columna lateral: fecha especial, hucha y actividad reciente.
+  html += `<aside class="lateral">
+      ${fechas.htmlTarjeta()}
+      ${hucha.htmlTarjeta()}
+      ${novedades()}
+    </aside></div>`;
   return html;
 }
 
@@ -136,27 +171,27 @@ function novedades() {
     if (d === 1) return 'ayer';
     return `hace ${d} días`;
   };
-  return `<h2>Actividad reciente</h2><div class="lista">${lista.map((n) => {
+  return `<div class="titulo-lateral">Actividad reciente</div><div class="lista">${lista.map((n) => {
     const quien = n.autorId === sesion.miId ? 'Tú' : (nube.miembros.find((m) => m.id === n.autorId)?.nombre || 'Tu pareja');
     return `<div class="fila"><div class="icono">${esc(n.icono)}</div>
-      <div class="cuerpo"><div class="titulo">${esc(quien)} ${esc(n.texto)}</div><div class="sub">${esc(hace(n.fecha))}</div></div></div>`;
+      <div class="cuerpo"><div class="titulo" style="font-size:14px">${esc(quien)} ${esc(n.texto)}</div><div class="sub">${esc(hace(n.fecha))}</div></div></div>`;
   }).join('')}</div>`;
 }
 
+// ----- Recuerdos ----------------------------------------------------------------------------
+
 export function pintarRecuerdos() {
   const vividas = nube.datos.escapadas.filter(yaVivida).sort((a, b) => b.fechaInicio - a.fechaInicio);
-  let html = `<div style="display:flex;align-items:center;justify-content:space-between">
-      <h1>Recuerdos</h1><button data-accion="abrir" data-href="#/estadisticas">📊 Estadísticas</button>
-    </div>`;
+  let html = cabeceraSeccion('Recuerdos', 'Lo que ya habéis vivido', '<a class="boton" href="#/estadisticas">📊 Estadísticas</a>', { primera: true });
   if (!nube.escapadasCargadas) return html + '<div class="cargando">Conectando…</div>';
   if (!vividas.length) {
-    return html + '<div class="tarjeta" style="text-align:center"><p class="nota">Cuando terminéis vuestra primera escapada, aparecerá aquí.</p></div>';
+    return html + '<div class="tarjeta vacio-grande"><div class="emoji">📷</div><h3>Aún no hay recuerdos</h3><p class="nota">Cuando terminéis vuestra primera escapada, aparecerá aquí.</p></div>';
   }
   const porAno = {};
   for (const e of vividas) (porAno[e.fechaInicio.getFullYear()] ||= []).push(e);
   for (const ano of Object.keys(porAno).sort((a, b) => b - a)) {
-    html += `<h2>${ano} · ${porAno[ano].length} ${porAno[ano].length === 1 ? 'escapada' : 'escapadas'}</h2>
-      <div class="lista">${porAno[ano].map((e) => fila(e, true)).join('')}</div>`;
+    html += `<div class="ano-recuerdos"><b>${ano}</b><span class="nota" style="margin:0">${porAno[ano].length} ${porAno[ano].length === 1 ? 'escapada' : 'escapadas'}</span></div>
+      <div class="rejilla">${porAno[ano].map((e) => tarjetaViaje(e, { recuerdo: true })).join('')}</div>`;
   }
   return html;
 }

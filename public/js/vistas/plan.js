@@ -1,6 +1,9 @@
 // ============================================================================
-// PLAN: los planes de cada día, con los vuelos, trenes, hoteles, entradas y
-// coches de ese día en la misma línea del tiempo (como VistaPlan.swift).
+// PLAN («revista»): la escapada de un vistazo (línea de tiempo), el plan día a día
+// como HORARIO de varios días con arrastrar y soltar (horario.js) o como la LISTA
+// de siempre, y el mapa grande del viaje con los planes de cada día en su color.
+// En la lista, los planes de cada día van con los vuelos, trenes, hoteles,
+// entradas y coches de ese día (como VistaPlan.swift).
 // ============================================================================
 
 import {
@@ -14,6 +17,9 @@ import { htmlMapa, urlRutaGoogle } from '../mapas.js';
 import { cargarFestivos, festivoDe, nombreFestivo, esRegional } from '../festivos.js';
 import { nombrePais } from './estadisticas.js';
 import { ordenPlan } from './proximas.js';
+import * as horario from './horario.js';
+import * as lineaTiempo from './lineaTiempo.js';
+import { cabeceraSeccion, colorDia } from './revista.js';
 
 /** Vuelos, trenes, hoteles, entradas y coches de un día (solo para ver; se editan en Reservas). */
 function eventosReservas(e, dia) {
@@ -156,7 +162,98 @@ function htmlHerramientasHoy(e) {
     </div>`;
 }
 
+// ----- Pestaña Plan («revista») -----------------------------------------------------------
+
+const vistaElegida = {};      // escapada -> 'horario' | 'lista' (en este navegador, mientras está abierto)
+const diaMapa = {};           // escapada -> día que se ve en el mapa grande (0 = todos)
+
 export function pintar(e) {
+  const hoy = diaDelViaje(e, new Date());
+  const vista = vistaElegida[e.id] || (window.innerWidth < 760 ? 'lista' : 'horario');
+  const actividades = actividadesDe(e.id);
+
+  let html = cabeceraSeccion('La escapada de un vistazo', 'Línea de tiempo', '', { primera: true });
+  html += lineaTiempo.pintar(e);
+
+  const selector = `
+    <div class="segmentado" style="margin:0">
+      <button type="button" class="${vista === 'horario' ? 'activa' : ''}" data-accion="planVista" data-escapada="${esc(e.id)}" data-valor="horario">🗓️ Horario</button>
+      <button type="button" class="${vista === 'lista' ? 'activa' : ''}" data-accion="planVista" data-escapada="${esc(e.id)}" data-valor="lista">☰ Lista</button>
+    </div>`;
+  html += cabeceraSeccion('Día a día', 'El plan', selector);
+  if (hoy && vista === 'horario') html += htmlHerramientasHoyAncho(e);
+  html += vista === 'horario' ? horario.pintar(e) : pintarLista(e);
+
+  // Planes de días que ya no existen (si se acortó el viaje): se pueden arrastrar a un día.
+  const dias = totalDias(e);
+  const fuera = actividades.filter((a) => a.dia < 1 || a.dia > dias);
+  if (fuera.length) {
+    html += cabeceraSeccion('Fuera de las fechas del viaje', `${fuera.length} ${fuera.length === 1 ? 'plan' : 'planes'} sin día`, '',
+      { nota: vista === 'horario' ? 'Son de días que ya no están en el viaje: arrastradlos a un día del horario o tocadlos para cambiarlos.' : 'Son de días que ya no están en el viaje. Tocadlos para pasarlos a otro día.' });
+    html += vista === 'horario'
+      ? `<div class="tarjeta" style="display:flex;flex-wrap:wrap;gap:8px">${fuera.map((a) => `
+          <div class="chip-plan" style="--color:#7a8699" draggable="true" data-arrastre="plan" data-id="${esc(a.id)}"
+            data-escapada="${esc(e.id)}" data-accion="planEditar">Día ${a.dia} · ${esc(a.nombreSitio || 'Plan')}</div>`).join('')}</div>`
+      : `<div class="lista">${fuera.map(filaActividad).join('')}</div>`;
+  }
+
+  html += htmlMapaViaje(e, actividades);
+  return html;
+}
+
+/** Hoy (durante el viaje): «¿Y ahora qué?» y «Necesito…» en una fila, encima del horario. */
+function htmlHerramientasHoyAncho(e) {
+  const ruta = `#/e/${encodeURIComponent(e.id)}`;
+  const cosas = [['bano', '🚻', 'Baño'], ['farmacia', '💊', 'Farmacia'], ['cajero', '🏧', 'Cajero'], ['supermercado', '🛒', 'Súper'], ['consigna', '🧳', 'Consigna']];
+  return `
+    <div class="hoy-herramientas">
+      <div class="lista"><a class="fila pulsable" href="${ruta}/yahoraque" style="color:inherit;text-decoration:none;height:100%">
+        <div class="icono" style="font-size:26px">🎲</div>
+        <div class="cuerpo"><div class="titulo" style="font-weight:700">¿Y ahora qué?</div>
+          <div class="sub">Sitios cerca que no tenéis ni en la lista ni en el plan</div></div>
+        <div class="derecha">›</div>
+      </a></div>
+      <div class="lista"><div class="fila" style="display:block">
+        <div class="titulo" style="font-weight:700;margin-bottom:6px">Necesito…</div>
+        <div class="botones-necesito">${cosas.map(([id, emoji, texto]) =>
+          `<a href="${ruta}/necesito/${id}"><span>${emoji}</span>${texto}</a>`).join('')}</div>
+      </div></div>
+    </div>`;
+}
+
+/** El mapa grande del viaje: los planes situados de cada día, en el color del día. */
+function htmlMapaViaje(e, actividades) {
+  const situados = actividades.filter((a) => a.latitud != null && a.longitud != null && a.dia >= 1 && a.dia <= totalDias(e));
+  if (!situados.length) return '';
+  const diasConPlanes = [...new Set(situados.map((a) => a.dia))].sort((a, b) => a - b);
+  const elegido = diasConPlanes.includes(diaMapa[e.id]) ? diaMapa[e.id] : 0;
+  const visibles = situados.filter((a) => !elegido || a.dia === elegido)
+    .sort((a, b) => a.dia - b.dia || ordenPlan(a, b));
+  const contador = {};
+  const puntos = visibles.map((a) => {
+    contador[a.dia] = (contador[a.dia] || 0) + 1;
+    return {
+      lat: a.latitud, lon: a.longitud,
+      etiqueta: elegido ? String(contador[a.dia]) : String(a.dia),
+      titulo: `Día ${a.dia} · ${a.nombreSitio}`,
+      sub: [a.hora && !a.todoElDia ? hora(a.hora) : '', a.direccion || ''].filter(Boolean).join(' · '),
+      color: a.completada ? '#2f9e58' : colorDia(a.dia)
+    };
+  });
+  const filtro = `
+    <div class="filtro-dias">
+      <button class="mini ${elegido ? '' : 'activa'}" data-accion="planMapaDia" data-escapada="${esc(e.id)}" data-dia="0">Todos</button>
+      ${diasConPlanes.map((d) => `<button class="mini ${elegido === d ? 'activa' : ''}" style="--color:${colorDia(d)}" data-accion="planMapaDia" data-escapada="${esc(e.id)}" data-dia="${d}">Día ${d}</button>`).join('')}
+    </div>`;
+  return cabeceraSeccion('Dónde está cada cosa', 'El mapa del viaje',
+    elegido && puntos.length ? `<a class="boton" href="${esc(urlRutaGoogle(puntos))}" target="_blank" rel="noopener noreferrer">${puntos.length > 1 ? 'Ruta del día en Google Maps' : 'Ver en Google Maps'} ↗</a>` : '')
+    + filtro
+    + `<div class="tarjeta" style="padding:0;overflow:hidden">${htmlMapa(`viaje-${e.id}-${elegido}`, puntos, { alto: 480, linea: !!elegido, zoom: 15 })}</div>
+      <p class="nota">${elegido ? 'Los números siguen el orden del plan de ese día.' : 'Cada número es el día del plan. Elegid un día para ver su ruta.'} Los sitios los sitúa el iPhone buscando su nombre (o vienen de las ideas); los planes sin sitio no salen.</p>`;
+}
+
+/** La lista de siempre: cada día con sus reservas y sus planes. */
+function pintarLista(e) {
   cargarFestivos(e);
   const actividades = actividadesDe(e.id);
   const dias = totalDias(e);
@@ -196,13 +293,8 @@ export function pintar(e) {
     html += '</div>';
     if (mapasAbiertos.has(`${e.id}-${dia}`)) html += htmlMapaDia(e, dia, planes);
   }
-  // Planes de días que ya no existen (si se acortó el viaje).
-  const fuera = actividades.filter((a) => a.dia < 1 || a.dia > dias);
-  if (fuera.length) {
-    html += `<h2>Fuera de las fechas del viaje</h2><div class="lista">${fuera.map(filaActividad).join('')}</div>
-      <p class="nota">Estos planes son de días que ya no están en el viaje. Tócalos para pasarlos a otro día.</p>`;
-  }
-  return html;
+  // Los planes de fuera de las fechas los pinta `pintar` (en las dos vistas).
+  return `<div class="lectura">${html}</div>`;
 }
 
 // ----- Formulario de un plan -----------------------------------------------------------
@@ -279,6 +371,15 @@ export async function pasarAlPlan(e, { texto, enlace = '', latitud, longitud, di
 }
 
 export const acciones = {
+  ...horario.acciones,
+  planVista(el) {
+    vistaElegida[el.dataset.escapada] = el.dataset.valor;
+    window.dispatchEvent(new Event('escapadas:repintar'));
+  },
+  planMapaDia(el) {
+    diaMapa[el.dataset.escapada] = Number(el.dataset.dia);
+    window.dispatchEvent(new Event('escapadas:repintar'));
+  },
   mapaDia(el) {
     const clave = el.dataset.clave;
     if (mapasAbiertos.has(clave)) mapasAbiertos.delete(clave);

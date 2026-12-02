@@ -1,13 +1,14 @@
 // ============================================================================
-// DETALLE DE UNA ESCAPADA: cabecera, pestañas y Recuerdo
-// (como VistaDetalle.swift). Cada pestaña está en su propio archivo.
+// DETALLE DE UNA ESCAPADA («revista»): portada con la foto del destino a toda la
+// anchura, el índice del viaje fijo arriba (Plan, Reservas, Opciones…) y cada
+// sección debajo. Cada pestaña está en su propio archivo (como VistaDetalle.swift).
 // ============================================================================
 
 import { nube, escapada as buscarEscapada, borrarEscapada, cambiar } from '../nube.js';
 import { sesion } from '../sesion.js';
 import { esc, fechaLarga } from '../util.js';
 import {
-  yaVivida, sorpresaOculta, diasHastaInicio, totalDias, diaDelViaje, fechaRevelacion, VALORACIONES, mediaValoracion
+  yaVivida, sorpresaOculta, totalDias, fechaRevelacion, VALORACIONES, mediaValoracion
 } from '../modelos.js';
 import { abrirFormulario, confirmar } from '../ui.js';
 import { abrirFormularioEscapada, textoFechas } from './comunes.js';
@@ -22,6 +23,7 @@ import * as yAhoraQue from './yAhoraQue.js';
 import * as necesito from './necesito.js';
 import * as paradas from './paradas.js';
 import { vaisEnCoche } from '../zonasTrafico.js';
+import { htmlFoto, htmlCredito, archivoFoto, colorViaje, estadoViaje, htmlEstrellas } from './revista.js';
 
 // Herramientas del viaje (4ª tanda): pantallas propias dentro de la escapada, sin pestañas.
 const HERRAMIENTAS = {
@@ -32,19 +34,19 @@ const HERRAMIENTAS = {
 };
 
 const PESTANAS = [
-  ['plan', '📅 Plan'],
-  ['reservas', '🎟️ Reservas'],
-  ['opciones', '⚖️ Opciones'],
-  ['lista', '✅ Lista'],
-  ['gastos', '💶 Gastos'],
-  ['retos', '📸 Retos'],
-  ['recuerdo', '💖 Recuerdo']
+  ['plan', 'Plan'],
+  ['reservas', 'Reservas'],
+  ['opciones', 'Opciones'],
+  ['lista', 'Lista'],
+  ['gastos', 'Gastos'],
+  ['retos', 'Retos'],
+  ['recuerdo', 'Recuerdo']
 ];
 
 /** Botones de las herramientas (como el menú ⋯ del iPhone). */
 function herramientas(e) {
   const ruta = (h) => `#/e/${encodeURIComponent(e.id)}/${h}`;
-  const boton = (h, extra = '') => `<a class="boton mini" href="${ruta(h)}${extra}">${HERRAMIENTAS[h][0]} ${HERRAMIENTAS[h][1]}</a>`;
+  const boton = (h, extra = '') => `<a class="pildora" href="${ruta(h)}${extra}">${HERRAMIENTAS[h][0]} ${HERRAMIENTAS[h][1]}</a>`;
   let html = boton('revision');
   if (!yaVivida(e)) {
     html += boton('yahoraque') + boton('necesito', '/bano');
@@ -53,76 +55,81 @@ function herramientas(e) {
   return html;
 }
 
-function cabecera(e, oculto) {
-  let estado;
-  const dia = diaDelViaje(e, new Date());
-  if (yaVivida(e)) estado = '<span class="chip gris">Ya vivida</span>';
-  else if (dia) estado = `<span class="chip verde">Día ${dia} de ${totalDias(e)}</span>`;
-  else {
-    const d = diasHastaInicio(e);
-    estado = `<span class="chip">Faltan ${d} ${d === 1 ? 'día' : 'días'}</span>`;
-  }
+/** Portada: la foto del destino a toda la anchura, el título y los botones. */
+function portada(e, oculto) {
+  const estado = estadoViaje(e);
+  const dias = totalDias(e);
+  const conFoto = !oculto && archivoFoto(e);
+  let antetitulo = oculto ? 'Sorpresa' : estado.texto;
+  if (!oculto && yaVivida(e) && mediaValoracion(e.valoracion)) antetitulo += ` · ⭐️ ${mediaValoracion(e.valoracion).toFixed(1).replace('.', ',')}`;
+  if (e.esSorpresa && !oculto) antetitulo += ' · 🎁 Sorpresa';
   return `
-    <div class="tarjeta">
-      <div class="cabecera">
-        <div class="emoji">${oculto ? '🎁' : esc(e.icono)}</div>
-        <div style="flex:1;min-width:0">
-          <h1 style="margin:0;font-size:24px">${oculto ? 'Plan sorpresa' : esc(e.titulo)}</h1>
-          <div class="sub">${oculto ? 'Destino secreto' : esc(e.destino || '')}</div>
-          <div class="sub">${esc(textoFechas(e))} · ${totalDias(e)} ${totalDias(e) === 1 ? 'día' : 'días'}</div>
-          <div style="margin-top:6px">${estado}${e.esSorpresa && !oculto ? ' <span class="chip gris">🎁 Sorpresa</span>' : ''}</div>
+    <section class="portada ${conFoto ? '' : 'sin-foto'}" style="--color:${colorViaje(e)}">
+      ${conFoto ? htmlFoto(e, 'portada') : `<div class="marca-agua">${oculto ? '🎁' : esc(e.icono)}</div>`}
+      <div class="arriba"><a class="pildora" href="#/">‹ Escapadas</a></div>
+      <div class="dentro">
+        <div>
+          <div class="kicker">${esc(antetitulo)}</div>
+          <h1 class="titular">${oculto ? 'Plan sorpresa' : `${esc(e.titulo)}`}</h1>
+          <div class="entradilla">${oculto ? 'Destino secreto' : esc(e.destino || '')}${(oculto || e.destino) ? ' · ' : ''}${esc(textoFechas(e))} · ${dias} ${dias === 1 ? 'día' : 'días'}</div>
+          ${oculto ? '' : `<div class="pildoras">
+            <button class="pildora principal" data-accion="editarEscapada" data-id="${esc(e.id)}">✏️ Editar</button>
+            ${herramientas(e)}
+            <button class="pildora peligro" data-accion="borrarEscapada" data-id="${esc(e.id)}">🗑️ Eliminar</button>
+          </div>`}
         </div>
       </div>
-      ${oculto ? '' : `<div class="acciones" style="margin-bottom:0">
-        <button class="mini" data-accion="editarEscapada" data-id="${esc(e.id)}">✏️ Editar</button>
-        ${herramientas(e)}
-        <button class="mini peligro" data-accion="borrarEscapada" data-id="${esc(e.id)}">🗑️ Eliminar</button>
-      </div>`}
-    </div>`;
+      ${conFoto ? htmlCredito(e) : ''}
+    </section>`;
 }
 
 export function pintar(id, pestana, extra) {
   const e = buscarEscapada(id);
   if (!e) {
     if (!nube.escapadasCargadas) return '<div class="cargando">Cargando…</div>';
-    return '<div class="tarjeta" style="text-align:center;margin-top:24px"><h3>Esta escapada ya no existe</h3><p><a href="#/">Volver a Próximas</a></p></div>';
+    return '<div class="tarjeta vacio-grande lectura"><div class="emoji">🧭</div><h3>Esta escapada ya no existe</h3><p><a href="#/">Volver a las escapadas</a></p></div>';
   }
   const oculto = sorpresaOculta(e, sesion.miId);
 
   // Herramientas (revisión, ¿y ahora qué?, necesito, paradas): pantalla propia.
   if (HERRAMIENTAS[pestana] && !oculto) {
     const [icono, titulo, pintarHerramienta] = HERRAMIENTAS[pestana];
-    return `<p style="margin:0 0 8px"><a href="#/e/${encodeURIComponent(e.id)}/plan">‹ ${esc(e.titulo)}</a></p>
-      <h1 style="margin:0 0 4px">${icono} ${esc(titulo)}</h1>
-      <div class="nota" style="margin:0 0 12px">${esc(e.destino || '')} · ${esc(textoFechas(e))}</div>
-      ${pintarHerramienta(e, extra)}`;
+    return `<div class="lectura">
+        <p style="margin:0 0 8px"><a href="#/e/${encodeURIComponent(e.id)}/plan">‹ ${esc(e.titulo)}</a></p>
+        <div class="cabeza-herramienta">
+          <div class="kicker" style="color:${colorViaje(e)}">${esc(e.icono)} ${esc(e.titulo)} · ${esc(textoFechas(e))}</div>
+          <h1>${icono} ${esc(titulo)}</h1>
+        </div>
+        ${pintarHerramienta(e, extra)}
+      </div>`;
   }
 
-  let html = '<p style="margin:0 0 8px"><a href="#/">‹ Escapadas</a></p>';
-  if (nube.estado === 'error' && nube.mensajeError) html += `<div class="banner error">${esc(nube.mensajeError)}</div>`;
-  html += cabecera(e, oculto);
-  // Aviso rojo si la revisión encuentra algo importante (cerca del viaje o durante).
-  if (!oculto) html += revision.htmlAviso(e);
+  let html = portada(e, oculto);
 
   if (oculto) {
     // Sorpresa: solo se ve la lista de cosas (sin ideas, igual que en el iPhone).
-    html += `<h2>Sorpresa protegida</h2>
-      <div class="tarjeta"><p class="nota" style="margin:0">🙈 El destino, el itinerario y las reservas se mantienen ocultos hasta el ${esc(fechaLarga(fechaRevelacion(e)))}. ¡Que no se te escape nada!</p></div>`;
-    return html + lista.pintar(e, false);
+    return html + `<div class="lectura" style="margin-top:28px">
+        <div class="tarjeta"><p style="margin:0">🙈 El destino, el itinerario y las reservas se mantienen ocultos hasta el ${esc(fechaLarga(fechaRevelacion(e)))}. ¡Que no se te escape nada!</p></div>
+        ${lista.pintar(e, false)}
+      </div>`;
   }
 
   const visibles = PESTANAS.filter(([p]) => p !== 'recuerdo' || yaVivida(e));
   const activa = visibles.some(([p]) => p === pestana) ? pestana : 'plan';
-  html += `<div class="pestanas">${visibles.map(([p, t]) =>
-    `<a href="#/e/${encodeURIComponent(e.id)}/${p}" class="${p === activa ? 'activa' : ''}">${t}</a>`).join('')}</div>`;
+  html += `<nav class="indice"><div class="dentro">${visibles.map(([p, t]) =>
+    `<a href="#/e/${encodeURIComponent(e.id)}/${p}" class="${p === activa ? 'activa' : ''}">${t}</a>`).join('')}</div></nav>`;
+
+  if (nube.estado === 'error' && nube.mensajeError) html += `<div class="banner error">${esc(nube.mensajeError)}</div>`;
+  // Aviso rojo si la revisión encuentra algo importante (cerca del viaje o durante).
+  html += `<div class="lectura">${revision.htmlAviso(e)}</div>`;
 
   switch (activa) {
-    case 'reservas': return html + reservas.pintar(e);
-    case 'opciones': return html + opciones.pintar(e);
-    case 'retos': return html + retos.pintar(e);
-    case 'lista': return html + lista.pintar(e, true);
-    case 'gastos': return html + gastos.pintar(e);
-    case 'recuerdo': return html + pintarRecuerdo(e);
+    case 'reservas': return html + `<div class="lectura">${reservas.pintar(e)}</div>`;
+    case 'opciones': return html + `<div class="lectura">${opciones.pintar(e)}</div>`;
+    case 'retos': return html + `<div class="lectura">${retos.pintar(e)}</div>`;
+    case 'lista': return html + `<div class="lectura">${lista.pintar(e, true)}</div>`;
+    case 'gastos': return html + `<div class="lectura">${gastos.pintar(e)}</div>`;
+    case 'recuerdo': return html + `<div class="lectura">${pintarRecuerdo(e)}</div>`;
     default: return html + plan.pintar(e);
   }
 }
@@ -137,14 +144,17 @@ function pintarRecuerdo(e) {
   const v = e.valoracion || {};
   const media = mediaValoracion(v);
   return `
+    <div class="kicker" style="margin-top:8px">Así fue</div>
+    ${e.momentoFavorito
+      ? `<blockquote class="cita-grande">«${esc(e.momentoFavorito)}»</blockquote>`
+      : '<p class="nota">Aún no habéis escrito vuestro momento favorito.</p>'}
     <h2>Valoración ${media ? `· ⭐️ ${media.toFixed(1).replace('.', ',')}` : ''}</h2>
-    <div class="lista">
+    ${htmlEstrellas(e)}
+    <div class="lista" style="margin-top:10px">
       ${VALORACIONES.map(([k, t]) => `<div class="fila"><div class="cuerpo">${esc(t)}</div><div class="derecha" style="color:var(--naranja)">${estrellas(v[k] || 0)}</div></div>`).join('')}
     </div>
-    <h2>Momento favorito</h2>
-    <div class="tarjeta">${e.momentoFavorito ? esc(e.momentoFavorito) : '<span class="nota">Aún sin escribir</span>'}</div>
     <h2>Recuerdo</h2>
-    <div class="tarjeta" style="white-space:pre-wrap">${e.recuerdo ? esc(e.recuerdo) : '<span class="nota">Aún sin escribir</span>'}</div>
+    <div class="tarjeta texto-guia" style="font-family:var(--serif);font-size:18px">${e.recuerdo ? esc(e.recuerdo) : '<span class="nota">Aún sin escribir</span>'}</div>
     <button class="principal ancho" data-accion="editarRecuerdo" data-id="${esc(e.id)}">✏️ Editar recuerdo y valoración</button>`;
 }
 
