@@ -135,47 +135,29 @@ export function pintar() {
 
   // Escapadas y planes de un día juntos, por fecha (como en el iPhone). El viaje en
   // curso ya sale en la portada: no se repite debajo.
+  // Lo primero de la línea (escapada o plan) ocupa la portada grande con la cuenta
+  // atrás; el resto va en «En el horizonte», con la misma tarjeta para los dos.
   const linea = planes.ordenarLinea(restantes);
-  let corte = linea.findIndex((x) => x.escapada);
-  if (corte < 0) corte = linea.length;
-  // Sin viaje en curso: los planes que van antes de la próxima escapada, arriba del
-  // todo; luego la portada de esa escapada; y el resto, en «En el horizonte».
-  const planesAntes = enCurso ? [] : linea.slice(0, corte);
-  const primera = enCurso ? null : linea[corte]?.escapada || null;
-  const otras = enCurso ? linea : linea.slice(corte + 1);
+  const primero = enCurso ? null : linea[0] || null;
+  const otras = enCurso ? linea : linea.slice(1);
 
-  if (planesAntes.length) {
-    html += `<div class="planes-arriba">
-        <div class="kicker-planes">${primera ? 'Antes de la próxima escapada' : 'Próximos planes'}</div>
-        <div class="lista">${planesAntes.map((x) => planes.fila(x.plan)).join('')}</div>
-      </div>`;
-  }
   if (enCurso) html += portadaEnCurso(enCurso);
-  else if (primera) html += portadaProxima(primera);
-  else if (!planesAntes.length) html += portadaVacia();   // solo planes: no se dice «Sin escapadas»
+  else if (primero?.escapada) html += portadaProxima(primero.escapada);
+  else if (primero?.plan) html += planes.portadaPlan(primero.plan);
+  else html += portadaVacia();
   html += `<div style="height:8px"></div>${avisos()}`;
 
   const vividas = nube.datos.escapadas.filter(yaVivida).sort((a, b) => b.fechaInicio - a.fechaInicio).slice(0, 3);
-  const hayEscapadas = otras.some((x) => x.escapada);
-  const hayPlanes = otras.some((x) => x.plan);
+  // Solo hay planes de un día: no se dice nada de «sin escapadas».
+  const soloPlanes = !enCurso && linea.length > 0 && !linea.some((x) => x.escapada);
 
   html += '<div class="inicio"><div>';
   // El «＋» pregunta qué añadir: una escapada o un plan de un día (como en el iPhone).
-  html += cabeceraSeccion('En el horizonte',
-    hayEscapadas && hayPlanes ? 'Lo que viene' : hayEscapadas ? 'Próximas escapadas' : hayPlanes ? 'Próximos planes' : 'Nada más en el horizonte',
+  html += cabeceraSeccion('En el horizonte', otras.length ? 'Lo próximo' : 'Nada más en el horizonte',
     '<button class="principal" data-accion="nuevoQue">＋ Añadir</button>');
   if (otras.length) {
-    // En orden de fecha: las escapadas seguidas van en tarjetas; los planes, en filas.
-    const grupos = [];
-    for (const x of otras) {
-      const tipo = x.escapada ? 'escapada' : 'plan';
-      if (grupos.at(-1)?.tipo === tipo) grupos.at(-1).items.push(x);
-      else grupos.push({ tipo, items: [x] });
-    }
-    html += `<div class="horizonte-mixto">${grupos.map((g) => g.tipo === 'escapada'
-      ? `<div class="rejilla">${g.items.map((x) => tarjetaViaje(x.escapada)).join('')}</div>`
-      : `<div class="lista">${g.items.map((x) => planes.fila(x.plan)).join('')}</div>`).join('')}</div>`;
-  } else if (primera || enCurso || !planesAntes.length) {   // solo planes: sin este aviso
+    html += `<div class="rejilla">${otras.map((x) => (x.escapada ? tarjetaViaje(x.escapada) : planes.tarjetaPlan(x.plan))).join('')}</div>`;
+  } else if (!soloPlanes) {
     html += `<div class="tarjeta vacio-grande"><div class="emoji">🧭</div><h3>¿Y después?</h3>
         <p class="nota">Apuntad la siguiente escapada, aunque solo sea una idea, o mirad la lista de deseos.</p>
         <div class="acciones" style="justify-content:center"><a class="boton" href="#/deseos">⭐️ Ver los deseos</a><a class="boton" href="#/calendario">📅 Abrir el calendario</a></div></div>`;

@@ -1126,14 +1126,9 @@ a.pasaporte-tira:hover { border-color: var(--acento); }
 .fila-plan .titulo, .fila-plan .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fila-plan .cuenta-plan { color: var(--acento); font-weight: 700; font-size: 13px; white-space: nowrap; }
 .planes-pasados { opacity: .7; }
-/* Planes que van antes de la próxima escapada: arriba del todo, encima de la portada. */
-.planes-arriba { margin-bottom: 22px; }
-.planes-arriba .lista { margin-bottom: 0; }
-.planes-arriba + .portada { margin-top: 0; }
-.kicker-planes { font: 700 12px/1.3 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--secundario); margin: 0 4px 10px; }
-/* En el horizonte: escapadas (tarjetas) y planes (filas) mezclados por fecha. */
-.horizonte-mixto > * + * { margin-top: 26px; }
-.horizonte-mixto .lista { margin-bottom: 0; }
+/* Portada del próximo plan: degradado con su emoji grande, en color (no tiene foto). */
+/* Tarjeta de un plan en «En el horizonte»: su foto, con el degradado de color debajo por si no carga. */
+.tv-foto.foto-plan { background: radial-gradient(120% 120% at 15% 10%, color-mix(in srgb, var(--color, #ff6b4a) 70%, #fff) 0%, var(--color, #ff6b4a) 50%, color-mix(in srgb, var(--color, #ff6b4a) 50%, #120f0c) 100%); }
 
 /* ¡Sello conseguido! */
 .sello-conseguido { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; }

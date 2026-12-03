@@ -47,10 +47,11 @@ Todo lo que movéis o creáis se guarda en la nube y sale igual en los iPhones.
 - **Teatro, cine, una cena…**: planes sueltos, sin escapada. Llevan qué es (con su emoji), el día, la hora si la hay, el sitio y unas notas. No tienen retos, listas, sellos ni revista.
 - El **＋ Añadir** de Próximas pregunta qué queréis crear: «Nueva escapada» o «Nuevo plan de un día».
 - En Próximas, los planes van **mezclados con las escapadas por fecha** (como en el iPhone):
-  - los que van antes de la próxima escapada salen arriba del todo, encima de su portada;
-  - el resto va en «En el horizonte», junto a las escapadas, en orden de fecha;
+  - usan la misma plantilla que las escapadas: lo primero de la línea (escapada o plan) ocupa la portada grande con la cuenta atrás;
+  - cada plan lleva una foto según su emoji: alta cocina o restaurantes de lujo para 🍽️, teatros para 🎭, salas de cine para 🎬, estadios para ⚽, etc. Son 42 fotos elegidas a mano en Wikimedia Commons, con licencia libre y su crédito (`FOTOS_PLAN` en `planes.js`). Cada plan coge siempre la misma, y si una foto no carga queda un degradado de color;
+  - en la portada de un plan pone «Próximo plan», y una cuenta atrás de días, horas y minutos hasta la hora del plan (sin hora, hasta el principio del día); cuando llega, pone «¡Es hoy!»;
+  - el resto va en «En el horizonte · Lo próximo», con la misma tarjeta para escapadas y planes («Faltan N días»);
   - el mismo día, primero el plan y después la escapada;
-  - cada plan lleva «Hoy», «Mañana» o «En N días»;
   - si solo hay planes, no sale el aviso de «sin escapadas»;
   - los pasados van plegados al final, en «Planes pasados (N)».
 - En el «Este mes» del calendario también van mezclados por fecha.

@@ -14,6 +14,7 @@ import { sesion } from '../sesion.js';
 import { esc, recortado, inicioDelDia, sumarDias, diasEntre, nuevoId, urlMapa, aInputHora } from '../util.js';
 import { textoCuandoPlan } from '../modelos.js';
 import { abrirFormulario, aviso, confirmar } from '../ui.js';
+import { urlFoto, paginaFoto } from '../fotos.js';
 
 /** Emojis para elegir rápido (los mismos que en el iPhone). */
 export const EMOJIS_PLAN = ['🎭', '🎬', '🎵', '🍽️', '🍻', '⚽', '🎨', '🎉', '🏛️', '🧘', '🎳', '📍'];
@@ -57,6 +58,160 @@ export function ordenarLinea(escapadas, planesLista = planesProximos()) {
 }
 
 // ----- En Próximas -----------------------------------------------------------------------------
+// Con la MISMA plantilla que las escapadas: el primero de la línea ocupa la portada
+// grande con cuenta atrás; el resto, tarjetas como las de las escapadas. Como los planes
+// no tienen foto de destino, llevan un degradado con su emoji.
+
+const COLOR_EMOJI = {
+  '🎭': '#8e44ad', '🎬': '#c0392b', '🎵': '#2980b9', '🍽️': '#e67e22', '🍻': '#c99a12', '⚽': '#27ae60',
+  '🎨': '#d63384', '🎉': '#ff6b4a', '🏛️': '#8d6e63', '🧘': '#16a085', '🎳': '#34495e', '📍': '#ff6b4a'
+};
+export const colorPlan = (p) => COLOR_EMOJI[p.emoji] || '#ff6b4a';
+
+// Fotos para cada tipo de plan (según su emoji), elegidas a mano en Wikimedia Commons:
+// licencias libres, sin clave, como las fotos de los destinos. Cada plan coge siempre
+// la misma (según su id), así dos cenas no salen igual. Si una foto no carga, queda
+// el degradado de color.
+const FOTOS_PLAN = {
+  '🍽️': [
+    'Homard bleu rôti à la coriandre et tomate émulsionnée.jpg',
+    'The Peninsula Paris\' Chinese restaurant LiLi, 12 August 2014.jpg',
+    'Filet de veau façon Rossini et truffe 2.JPG',
+    'Restaurant room of Amantaka luxury Resort & Hotel in Luang Prabang Laos.jpg',
+    'Monteux Noix de Saint-Jacques de la Côte d\'Armor et ses perles de ciboulette.JPG',
+    'Inside of The Greenhouse Restaurant with vertical symmetry impression at the hotel The Ritz-Carlton Millenia Singapore.jpg',
+    'Pavé de veau aux morilles.jpg',
+    'La Ruche, crème glacée au miel de lavande.jpg'
+  ],
+  '🎭': [
+    'Grand Théâtre Tours - Scène et parterre.jpg',
+    'London Coliseum Auditorium 2018-09-23 9.jpg',
+    'Teatro de Santa Isabel, Recife, Pernambuco, Brasil.jpg',
+    'Театр оперы и балета. Зал.jpg'
+  ],
+  '🎬': [
+    'Lichtburg-Essen-Kinosaal-2025.jpg',
+    'JAPANNUAL 2024 in the Filmcasino in Vienna, Austria-cinema hall ar 16to9 PNr°1226.jpg',
+    'Castro Theatre, San Francisco.jpg'
+  ],
+  '🎵': [
+    'Deichbrand Cuxhaven 2015 (60).jpg',
+    'Tianjin Grand Theater Concert Hall.jpg',
+    'Dülmen, Dülmener Sommer, Open-Air-Konzert, "Look Sharp!" -- 2018 -- 9970.jpg',
+    'Rock’s Cool on stage (DSC01466).jpg'
+  ],
+  '🍻': [
+    'Leffe blonde verre et bouteille.jpg',
+    '2 Manhattan cocktails, bird\'s eye view.jpg',
+    'Pivo Laško icecold.jpg',
+    'Kaiser Bier in Österreich -01.JPG'
+  ],
+  '⚽': [
+    'Allianz arena daylight Richard Bartz.jpg',
+    'Olympiastadion at dusk.JPG',
+    'Petrovskiy football stadium in SPB.jpg'
+  ],
+  '🎨': [
+    'Galería Nacional, Londres, Inglaterra, 2014-08-11, DD 178.JPG',
+    'Interior of the National Gallery Singapore.jpg',
+    'Galería Nacional, Londres, Inglaterra, 2022-11-24, DD 10-12 HDR.jpg'
+  ],
+  '🎉': [
+    'Fireworks over Ponte Vecchio.JPG',
+    'Fireworks lugano 2011-2.jpg',
+    '- A New Year\'s fireworks in central Stockholm, Sweden.jpg'
+  ],
+  '🏛️': [
+    'Ópera, París, Francia, 2022-10-31, DD 54-56 HDR.jpg',
+    'Long Room Interior, Trinity College Dublin, Ireland - Diliff.jpg',
+    'Sheldonian Theatre Interior, Oxford, UK - Diliff.jpg',
+    'Bóveda de la sala de entrada, Galería Nacional, Londres, Inglaterra, 2014-08-11, DD 170-172 HDR.JPG'
+  ],
+  '🧘': ['Paddleboard yoga.jpg'],
+  '🎳': ['Bowling Alley at Manor Resort.jpg', '20251013 Cosmic bowling.jpg'],
+  '📍': [
+    'Toruń - Old Town by night 01.jpg',
+    'Piwna Street in Warsaw - christmas lights.jpg',
+    'Cologne - Panoramic Image of the old town at dusk.jpg'
+  ]
+};
+
+/** El archivo de Commons de la foto del plan ('' si su emoji no tiene fotos). */
+export function fotoPlan(p) {
+  const lista = FOTOS_PLAN[p.emoji] || FOTOS_PLAN['📍'];
+  let h = 0;
+  for (const c of String(p.id || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return lista[h % lista.length];
+}
+
+/** <img> de la foto del plan (si no carga, se quita y queda el degradado). */
+function htmlFotoPlan(p, tamano) {
+  const archivo = fotoPlan(p);
+  const anchos = tamano === 'portada' ? [1280, 1920] : [500, 960];
+  const tamanos = tamano === 'portada' ? '100vw' : '(max-width: 720px) 100vw, 420px';
+  return `<img class="foto" src="${esc(urlFoto(archivo, anchos[0]))}"
+    srcset="${anchos.map((a) => `${esc(urlFoto(archivo, a))} ${a}w`).join(', ')}" sizes="${tamanos}"
+    alt="" loading="${tamano === 'portada' ? 'eager' : 'lazy'}" decoding="async" onerror="this.remove()">`;
+}
+
+/** Sin hora, se cuenta hasta el principio del día. */
+const objetivo = (p) => (p.conHora ? p.fecha : inicioDelDia(p.fecha));
+const subtitulo = (p) => (recortado(p.lugar) ? `${p.lugar} · ${textoCuandoPlan(p)}` : textoCuandoPlan(p));
+
+/** La portada grande del próximo plan, como la de la próxima escapada. */
+function htmlCuenta(fin) {
+  const resto = Math.floor((fin - new Date()) / 1000);
+  if (resto <= 0) return '<div><b>¡Es hoy!</b>A disfrutar</div>';
+  const dias = Math.floor(resto / 86400);
+  const horas = Math.floor((resto % 86400) / 3600);
+  const minutos = Math.floor((resto % 3600) / 60);
+  return `<div><b>${dias}</b>${dias === 1 ? 'día' : 'días'}</div>
+    <div><b>${dos(horas)}</b>horas</div>
+    <div><b>${dos(minutos)}</b>minutos</div>`;
+}
+
+// La cuenta atrás avanza sola: cada 30 s se cambian solo sus números (sin repintar la página).
+setInterval(() => {
+  for (const el of document.querySelectorAll('[data-cuenta-plan]')) {
+    const html = htmlCuenta(new Date(Number(el.dataset.cuentaPlan)));
+    if (el.innerHTML !== html) el.innerHTML = html;
+  }
+}, 30000);
+
+export function portadaPlan(p) {
+  return `
+    <section class="portada de-plan" style="--color:${colorPlan(p)}">
+      ${htmlFotoPlan(p, 'portada')}
+      <div class="dentro">
+        <div>
+          <div class="kicker">Próximo plan</div>
+          <div class="titular">${esc(p.titulo)}</div>
+          <div class="entradilla">${esc(subtitulo(p))}</div>
+          <div class="cuenta" data-cuenta-plan="${objetivo(p).getTime()}">${htmlCuenta(objetivo(p))}</div>
+          <div class="pildoras"><button class="pildora principal" data-accion="abrirPlan" data-id="${esc(p.id)}">Abrir el plan ›</button></div>
+        </div>
+      </div>
+      <a class="credito" href="${esc(paginaFoto(fotoPlan(p)))}" target="_blank" rel="noopener noreferrer" title="Autor y licencia de la foto">Foto: Wikimedia Commons</a>
+    </section>`;
+}
+
+/** La tarjeta de un plan en «En el horizonte», como la de una escapada. */
+export function tarjetaPlan(p) {
+  const d = diasEntre(new Date(), p.fecha);
+  const estado = d <= 0 ? 'Es hoy' : d === 1 ? 'Es mañana' : `Faltan ${d} días`;
+  return `
+    <a class="tarjeta-viaje" href="#" data-accion="abrirPlan" data-id="${esc(p.id)}">
+      <div class="tv-foto foto-plan" style="--color:${colorPlan(p)}">
+        ${htmlFotoPlan(p, 'tarjeta')}
+        <span class="tv-estado">${esc(estado)}</span>
+      </div>
+      <div class="tv-cuerpo">
+        <div class="kicker" style="color:${colorPlan(p)}">${esc(textoCuandoPlan(p))}</div>
+        <div class="tv-titulo">${esc(p.emoji || '🎭')} ${esc(p.titulo)}</div>
+        <div class="tv-sub">${esc(recortado(p.lugar) || 'Plan de un día')}</div>
+      </div>
+    </a>`;
+}
 
 export function fila(p) {
   const cuenta = cuentaAtras(p);
