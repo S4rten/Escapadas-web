@@ -106,6 +106,19 @@ Todo lo que movéis o creáis se guarda en la nube y sale igual en los iPhones.
 - Lo típico está en `js/tipicos.js`: las 73 ciudades del catálogo de sellos y unos 40 países. Si el destino no está en la lista, se usa lo del país; y si tampoco está, «Lo mejor del viaje» con vuestros planes.
 - La app del iPhone no cambia.
 
+### Rendimiento (como en el iPhone)
+
+- **Listas de cada escapada** (`vuelosDe`, `gastosDe`, `retosDe`, `billetesDe`, `aportacionesDe`…, en `nube.js`): se agrupan y ordenan una sola vez por cada cambio de esa colección, no en cada repintado.
+  - La caché se rehace cuando llega la colección de la nube, cuando se cambia en el modo de prueba y al desconectar.
+  - Cada llamada devuelve una copia de la lista, porque hay vistas que la reordenan.
+  - El orden es exactamente el de antes.
+- **Fotos de los retos en memoria**: como mucho unos 40 MB. Se sueltan primero las que hace más tiempo que no se ven (nunca la recién puesta) y se vuelven a descargar si hacen falta.
+  - Si la descarga falla, por ejemplo sin conexión, no se marca como «sin foto»: se vuelve a probar a los 30 s.
+  - Solo queda como «sin foto» si la nube dice que no existe.
+- **El tiempo se guarda en el navegador** (`escapadas_tiempo_v1`): solo lo bajado hace menos de 17 días, y como mucho 30 sitios.
+  - Al recargar, o sin red, se sigue viendo la última previsión.
+  - Se vuelve a pedir pasadas 3 horas.
+
 ## Qué tiene (1ª tanda)
 
 - Entrar con el código del espacio, elegir «Soy …» para usar tu mismo ID, y pedir permiso si el espacio está cerrado.

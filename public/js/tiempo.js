@@ -1,14 +1,49 @@
 // ============================================================================
 // TIEMPO Y SOL (4ª tanda; como Tiempo.swift, Sol.swift y Ambiente del iPhone)
 //  · Previsión de Open-Meteo (gratis y sin clave), hasta 16 días vista, guardada
-//    en memoria 3 horas. También dice la zona horaria del destino.
+//    3 horas (y guardada en el navegador). También dice la zona horaria del destino.
 //  · Amanecer y atardecer calculados aquí (fórmula astronómica, ±2 min).
 //  · Si un plan es de interior o al aire libre (por el nombre, si no se marcó).
 // ============================================================================
 
 import { aInputFechaHora, desdeInputFechaHora } from './util.js';
 
-const lugares = {};          // "lat,lon" -> { dias: { "yyyy-mm-dd": prevision }, zona, en }
+// Guardada también en el navegador (como en el iPhone): así, al recargar o sin red,
+// se sigue viendo la última previsión. Solo lo bajado hace menos de 17 días y, como
+// mucho, los 30 sitios más recientes.
+const CLAVE = 'escapadas_tiempo_v1';
+const MAXIMO_GUARDADO = 17 * 24 * 3600000;
+const MAXIMO_SITIOS = 30;
+
+function leerGuardados() {
+  try {
+    const guardado = JSON.parse(localStorage.getItem(CLAVE) || 'null');
+    if (!guardado || typeof guardado !== 'object') return {};
+    const ahora = Date.now();
+    const vale = {};
+    for (const [clave, l] of Object.entries(guardado)) {
+      if (l && typeof l.en === 'number' && ahora - l.en < MAXIMO_GUARDADO && l.dias && typeof l.dias === 'object') {
+        vale[clave] = { dias: l.dias, zona: l.zona || '', en: l.en };
+      }
+    }
+    return vale;
+  } catch {
+    return {};
+  }
+}
+
+function guardarLugares() {
+  try {
+    const ahora = Date.now();
+    const recientes = Object.entries(lugares)
+      .filter(([, l]) => ahora - l.en < MAXIMO_GUARDADO)
+      .sort(([, a], [, b]) => b.en - a.en)
+      .slice(0, MAXIMO_SITIOS);
+    localStorage.setItem(CLAVE, JSON.stringify(Object.fromEntries(recientes)));
+  } catch { /* sin espacio o sin permiso: se queda solo en memoria */ }
+}
+
+const lugares = leerGuardados();   // "lat,lon" -> { dias: { "yyyy-mm-dd": prevision }, zona, en }
 const enCurso = new Set();
 const fallidoEn = {};
 
@@ -44,6 +79,7 @@ export async function cargarTiempo(lat, lon) {
       };
     });
     lugares[clave] = { dias, zona: json.timezone || '', en: Date.now() };
+    guardarLugares();
     delete fallidoEn[clave];
     setTimeout(() => window.dispatchEvent(new Event('escapadas:repintar')), 0);
   } catch {

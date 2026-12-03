@@ -271,6 +271,7 @@ function escuchar(coleccion, codigo) {
     { includeMetadataChanges: true },
     (snap) => {
       nube.datos[coleccion] = snap.docs.map(leerDoc);
+      invalidarGrupos(coleccion);
       nube.cargadas.add(coleccion);
       pendientesPor[coleccion] = snap.metadata.hasPendingWrites;
       nube.pendientes = Object.values(pendientesPor).some(Boolean);
@@ -303,6 +304,9 @@ export function desconectar() {
   pendientesPor = {};
   novedadesLimpiadas = false;
   fotos.clear();
+  fotosOcupan = 0;
+  fotosFallidas.clear();
+  grupos.clear();
   cambiado();
 }
 
@@ -369,6 +373,7 @@ function simular(coleccion, id, cambio) {
   } else {
     lista.push(cambio({ id }));
   }
+  invalidarGrupos(coleccion);
   cambiado();
 }
 
@@ -577,38 +582,74 @@ export function reiniciarPeticion() {
 
 // ----- Consultas por escapada ----------------------------------------------------------
 
-const de = (coleccion, id) => nube.datos[coleccion].filter((x) => x.escapadaId === id);
 const t = (d) => (d ? d.getTime() : 0);
 
+// Las listas de cada escapada (o reserva, o hucha) se agrupan y ordenan UNA vez por cada
+// cambio de esa colección, en vez de filtrar y ordenar todo en cada repintado.
+// Se rehace solo cuando cambia la colección: el listener pone una lista nueva (y se
+// invalida), `simular` la cambia en el sitio (y se invalida) y `desconectar` lo vacía todo.
+const grupos = new Map();            // "coleccion|clave" -> { fuente, porId: Map(id -> lista ordenada) }
+const SIN_DATOS = Object.freeze([]);
+
+function agrupado(coleccion, lista, clave, orden) {
+  const k = `${coleccion}|${clave}`;
+  let g = grupos.get(k);
+  if (!g || g.fuente !== lista) {
+    const porId = new Map();
+    for (const x of lista) {
+      const id = x[clave];
+      let l = porId.get(id);
+      if (!l) porId.set(id, (l = []));
+      l.push(x);
+    }
+    // sort es estable y el agrupado conserva el orden: sale igual que filter + sort.
+    for (const l of porId.values()) l.sort(orden);
+    g = { fuente: lista, porId };
+    grupos.set(k, g);
+  }
+  return g.porId;
+}
+
+/** Copia de la lista ya ordenada (copia: hay vistas que la reordenan en el sitio). */
+const grupo = (coleccion, clave, orden, id) =>
+  (agrupado(coleccion, nube.datos[coleccion] || SIN_DATOS, clave, orden).get(id) || SIN_DATOS).slice();
+
+function invalidarGrupos(coleccion) {
+  for (const k of grupos.keys()) if (k.startsWith(`${coleccion}|`)) grupos.delete(k);
+}
+
+const de = (coleccion, orden) => (id) => grupo(coleccion, 'escapadaId', orden, id);
+const porSalida = (a, b) => t(a.fechaHoraSalida) - t(b.fechaHoraSalida);
+const porCreado = (a, b) => t(a.creadoEn) - t(b.creadoEn);
+const porCreada = (a, b) => t(a.creadaEn) - t(b.creadaEn);
+const porFechaDesc = (a, b) => t(b.fecha) - t(a.fecha);
+
 export const escapada = (id) => nube.datos.escapadas.find((e) => e.id === id);
-export const vuelosDe = (id) => de('vuelos', id).sort((a, b) => t(a.fechaHoraSalida) - t(b.fechaHoraSalida));
-export const trenesDe = (id) => de('trenes', id).sort((a, b) => t(a.fechaHoraSalida) - t(b.fechaHoraSalida));
-export const alojamientosDe = (id) => de('alojamientos', id).sort((a, b) => t(a.entrada) - t(b.entrada));
-export const cochesDe = (id) => de('coches', id).sort((a, b) => t(a.recogida) - t(b.recogida));
-export const gastosDe = (id) => de('gastos', id).sort((a, b) => t(b.fecha) - t(a.fecha));
-export const checklistDe = (id) => de('checklist', id).sort((a, b) => t(a.creadoEn) - t(b.creadoEn));
-export const actividadesDe = (id) => de('actividades', id).sort((a, b) => t(a.creadaEn) - t(b.creadaEn));
-export const ideasDe = (id) => de('ideas', id).sort((a, b) => t(a.creadaEn) - t(b.creadaEn));
-export const pagosDe = (id) => de('pagos', id).sort((a, b) => t(b.fecha) - t(a.fecha));
+export const vuelosDe = de('vuelos', porSalida);
+export const trenesDe = de('trenes', porSalida);
+export const alojamientosDe = de('alojamientos', (a, b) => t(a.entrada) - t(b.entrada));
+export const cochesDe = de('coches', (a, b) => t(a.recogida) - t(b.recogida));
+export const gastosDe = de('gastos', porFechaDesc);
+export const checklistDe = de('checklist', porCreado);
+export const actividadesDe = de('actividades', porCreada);
+export const ideasDe = de('ideas', porCreada);
+export const pagosDe = de('pagos', porFechaDesc);
 export const gastoDeReserva = (reservaId) => nube.datos.gastos.find((g) => g.reservaId === reservaId);
 
 /** Entradas: primero las que tienen día (por fecha); al final, las de fecha abierta. */
-export function entradasDe(id) {
-  return de('entradas', id).sort((a, b) => {
-    if (!!a.conFecha !== !!b.conFecha) return a.conFecha ? -1 : 1;
-    return a.conFecha ? t(a.fecha) - t(b.fecha) : t(a.creadoEn) - t(b.creadoEn);
-  });
-}
+export const entradasDe = de('entradas', (a, b) => {
+  if (!!a.conFecha !== !!b.conFecha) return a.conFecha ? -1 : 1;
+  return a.conFecha ? t(a.fecha) - t(b.fecha) : t(a.creadoEn) - t(b.creadoEn);
+});
 
 // ============================================================================
 // 2ª TANDA: opciones, hucha, retos con fotos y regalos
 // ============================================================================
 
-export const retosDe = (id) => de('retos', id).sort((a, b) => t(a.creadoEn) - t(b.creadoEn));
-export const opcionesDe = (id) => de('opciones', id).sort((a, b) => t(a.creadoEn) - t(b.creadoEn));
-export const regalosDe = (id) => de('regalos', id).sort((a, b) => t(a.creadoEn) - t(b.creadoEn));
-export const aportacionesDe = (huchaId) =>
-  nube.datos.aportaciones.filter((a) => a.huchaId === huchaId).sort((a, b) => t(b.fecha) - t(a.fecha));
+export const retosDe = de('retos', porCreado);
+export const opcionesDe = de('opciones', porCreado);
+export const regalosDe = de('regalos', porCreado);
+export const aportacionesDe = (huchaId) => grupo('aportaciones', 'huchaId', porFechaDesc, huchaId);
 export const huchasActivas = () =>
   nube.datos.huchas.filter((h) => !h.cerrada).sort((a, b) => t(a.creadaEn) - t(b.creadaEn));
 
@@ -643,18 +684,55 @@ export function borrarHucha(hucha) {
 
 const fotos = new Map();         // claveFoto -> "data:image/jpeg;base64,…" (o '' si no hay)
 const fotosEnDescarga = new Set();
+const fotosFallidas = new Map(); // claveFoto -> hora del fallo (sin conexión, etc.): se reintenta luego
 
-export const fotoDe = (clave) => fotos.get(clave);
+// Tope de memoria: unos 40 MB de texto. El Map va de la menos vista a la más vista
+// (al usar una se saca y se vuelve a meter), así que se sueltan primero las primeras.
+const TOPE_FOTOS = 40 * 1024 * 1024;
+const REINTENTO_FOTO = 30000;
+let fotosOcupan = 0;
+
+function ponerFoto(clave, dataUrl) {
+  const vieja = fotos.get(clave);
+  if (vieja !== undefined) {
+    fotosOcupan -= vieja.length;
+    fotos.delete(clave);
+  }
+  fotos.set(clave, dataUrl);
+  fotosOcupan += dataUrl.length;
+  for (const [k, v] of fotos) {
+    if (fotosOcupan <= TOPE_FOTOS) break;
+    if (k === clave || !v) continue;     // nunca la recién puesta; las vacías no ocupan
+    fotos.delete(k);
+    fotosOcupan -= v.length;
+  }
+}
+
+export function fotoDe(clave) {
+  const foto = fotos.get(clave);
+  if (foto) {
+    // Pasa a ser la más reciente.
+    fotos.delete(clave);
+    fotos.set(clave, foto);
+  }
+  return foto;
+}
 
 export async function cargarFoto(reto, clave) {
   if (!nube.codigo || !reto.completado || fotos.has(clave) || fotosEnDescarga.has(clave)) return;
+  const falloEn = fotosFallidas.get(clave);
+  if (falloEn && Date.now() - falloEn < REINTENTO_FOTO) return;
   fotosEnDescarga.add(clave);
   try {
     const snap = await getDoc(ref('fotos', reto.id));
     const datos = snap.data()?.datos;
-    fotos.set(clave, datos instanceof Bytes ? `data:image/jpeg;base64,${datos.toBase64()}` : '');
+    // '' solo si la nube dice que no está (o no tiene datos).
+    ponerFoto(clave, datos instanceof Bytes ? `data:image/jpeg;base64,${datos.toBase64()}` : '');
+    fotosFallidas.delete(clave);
   } catch {
-    fotos.set(clave, '');
+    // Sin conexión u otro fallo: no se guarda nada, y se vuelve a probar pasado un rato.
+    fotosFallidas.set(clave, Date.now());
+    setTimeout(cambiado, REINTENTO_FOTO + 100);   // el repintado lo vuelve a pedir
   } finally {
     fotosEnDescarga.delete(clave);
     cambiado();
@@ -666,7 +744,7 @@ export function guardarFoto(bytes, reto, miId, dataUrl) {
   if (!nube.codigo) return;
   const ahora = new Date();
   // Así se ve al momento, sin tener que volver a descargarla.
-  fotos.set(claveFoto({ ...reto, fotoEn: ahora }), dataUrl);
+  ponerFoto(claveFoto({ ...reto, fotoEn: ahora }), dataUrl);
   const lote = writeBatch(db);
   lote.set(ref('fotos', reto.id), { id: reto.id, escapadaId: reto.escapadaId, datos: Bytes.fromUint8Array(bytes) });
   lote.update(ref('retos', reto.id), { completado: true, completadoPorId: miId, fotoEn: ahora });
@@ -689,8 +767,7 @@ export function quitarFoto(reto) {
 const billetesDescargados = new Map();    // id -> dataUrl ('' si no hay imagen)
 const billetesEnDescarga = new Set();
 
-export const billetesDe = (reservaId) =>
-  nube.datos.billetes.filter((b) => b.reservaId === reservaId).sort((a, b) => t(a.creadoEn) - t(b.creadoEn));
+export const billetesDe = (reservaId) => grupo('billetes', 'reservaId', porCreado, reservaId);
 export const imagenBillete = (id) => billetesDescargados.get(id);
 
 export async function cargarBillete(billete) {
