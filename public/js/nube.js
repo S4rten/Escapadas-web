@@ -22,7 +22,9 @@ const COLECCIONES = [
   'escapadas', 'vuelos', 'trenes', 'alojamientos', 'gastos', 'checklist',
   'actividades', 'ideas', 'pagos', 'accesos', 'novedades', 'entradas', 'coches', 'billetes',
   // 2ª tanda
-  'retos', 'fechasEspeciales', 'deseos', 'opciones', 'huchas', 'aportaciones', 'regalos'
+  'retos', 'fechasEspeciales', 'deseos', 'opciones', 'huchas', 'aportaciones', 'regalos',
+  // Planes de un día (teatro, cine, cena…), como en el iPhone
+  'planes'
 ];
 
 /** Todo lo que cuelga de una escapada (para borrarla entera, como en el iPhone). */

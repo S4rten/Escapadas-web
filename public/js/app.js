@@ -29,10 +29,11 @@ import { montarMapas } from './mapas.js';
 import * as billetes from './vistas/billetes.js';
 import * as calendario from './vistas/calendario.js';
 import * as pasaporte from './vistas/pasaporte.js';
+import * as planesSueltos from './vistas/planes.js';
 
 import { accionesComunes } from './vistas/comunes.js';
 
-const vistas = [bienvenida, proximas, detalle, ajustes, deseos, hucha, fechas, mapa, estadisticas, billetes, calendario, pasaporte];
+const vistas = [bienvenida, proximas, detalle, ajustes, deseos, hucha, fechas, mapa, estadisticas, billetes, calendario, pasaporte, planesSueltos];
 const acciones = Object.assign({}, accionesComunes, ...vistas.map((v) => v.acciones || {}));
 
 function rutaActual() {

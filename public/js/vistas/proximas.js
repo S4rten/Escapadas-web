@@ -17,6 +17,8 @@ import * as fechas from './fechas.js';
 import * as hucha from './hucha.js';
 import { htmlFoto, htmlCredito, archivoFoto, colorViaje, tarjetaViaje, cabeceraSeccion } from './revista.js';
 import { htmlTiraRecuerdos } from './pasaporte.js';
+import * as planes from './planes.js';
+import { elegir } from '../ui.js';
 
 const enlace = (e) => `#/e/${encodeURIComponent(e.id)}/plan`;
 
@@ -139,13 +141,17 @@ export function pintar() {
   const vividas = nube.datos.escapadas.filter(yaVivida).sort((a, b) => b.fechaInicio - a.fechaInicio).slice(0, 3);
 
   html += '<div class="inicio"><div>';
+  // El «＋» pregunta qué añadir: una escapada o un plan de un día (como en el iPhone).
   html += cabeceraSeccion('En el horizonte', otras.length ? 'Próximas escapadas' : 'Nada más en el horizonte',
-    '<button class="principal" data-accion="nuevaEscapada">＋ Nueva escapada</button>');
+    '<button class="principal" data-accion="nuevoQue">＋ Añadir</button>');
   html += otras.length
     ? `<div class="rejilla">${otras.map((e) => tarjetaViaje(e)).join('')}</div>`
     : `<div class="tarjeta vacio-grande"><div class="emoji">🧭</div><h3>¿Y después?</h3>
         <p class="nota">Apuntad la siguiente escapada, aunque solo sea una idea, o mirad la lista de deseos.</p>
         <div class="acciones" style="justify-content:center"><a class="boton" href="#/deseos">⭐️ Ver los deseos</a><a class="boton" href="#/calendario">📅 Abrir el calendario</a></div></div>`;
+
+  // Planes de un día (teatro, cine, cena…), debajo de las escapadas (planes.js).
+  html += planes.htmlSeccion();
 
   if (vividas.length) {
     html += cabeceraSeccion('Recuerdos', 'Lo último que vivisteis', '<a class="boton" href="#/recuerdos">Ver todos ›</a>');
@@ -203,6 +209,18 @@ export const acciones = {
   abrir(el) { location.hash = el.dataset.href; },
   nuevaEscapada() {
     abrirFormularioEscapada(null, (id) => { location.hash = `#/e/${encodeURIComponent(id)}/plan`; });
+  },
+  async nuevoQue() {
+    const que = await elegir({
+      titulo: '¿Qué queréis añadir?',
+      opciones: [
+        { texto: '🗺️ Nueva escapada', valor: 'escapada' },
+        { texto: '🎭 Nuevo plan de un día', valor: 'plan' }
+      ]
+    });
+    // Se abre después de cerrar la ventana de elegir (es la misma ventana).
+    if (que === 'escapada') setTimeout(() => acciones.nuevaEscapada(), 0);
+    if (que === 'plan') setTimeout(() => planes.abrirFormularioPlan(null), 0);
   },
   pxPedir() { pedirEntrada(sesion.codigo, sesion.miId, sesion.miNombre, true); },
   pxCancelarPeticion() { cancelarPeticion(sesion.codigo); }

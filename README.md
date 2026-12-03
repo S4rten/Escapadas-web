@@ -42,6 +42,19 @@ Todo lo que movéis o creáis se guarda en la nube y sale igual en los iPhones.
 - **📖 Vuestro año en escapadas** (`#/anuario`, botón en Recuerdos): portada 1080 × 1920 con escapadas, días fuera, países, retos, hasta seis sellos, la mejor valorada, el mes más viajero y lo gastado. Se elige el año y se descarga, se guarda en PDF o se comparte.
 - Nunca cuentan las sorpresas que aún están ocultas para quien mira.
 
+### Planes de un día (como en el iPhone)
+
+- **Teatro, cine, una cena…**: planes sueltos, sin escapada. Llevan qué es (con su emoji), el día, la hora si la hay, el sitio y unas notas. No tienen retos, listas, sellos ni revista.
+- El **＋ Añadir** de Próximas pregunta qué queréis crear: «Nueva escapada» o «Nuevo plan de un día».
+- En Próximas, debajo de las escapadas, está la sección **Planes de un día**.
+  - Los próximos van por fecha, con «Hoy», «Mañana» o «En N días».
+  - Los pasados van plegados en «Planes pasados (N)».
+- Al pulsar un plan se abre para verlo, cambiarlo o borrarlo (borrar pide confirmación).
+- **📅 Añadir al calendario** guarda el plan y descarga un archivo `.ics`:
+  - con hora, es un evento de 2 h con aviso 1 h antes;
+  - sin hora, es un evento de todo el día.
+- Los datos están en la colección `planes`, la misma que usa el iPhone.
+
 ### La revista en pantalla grande (solo web)
 
 - **🖥️ Pantalla grande**: una doble página apaisada (1920 × 1200).

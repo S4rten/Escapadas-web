@@ -180,6 +180,19 @@ export const DIVISAS = [
   'THB', 'IDR', 'VND', 'INR', 'AED', 'EGP', 'ZAR', 'KRW', 'SGD', 'HKD'
 ];
 
+// ----- Planes de un día (igual que PlanSuelto.textoCuando del iPhone) -------------
+
+/** «sáb 12 dic · 20:30» o «sáb 12 dic» (con el año si no es el actual). */
+export function textoCuandoPlan(p) {
+  const f = p.fecha instanceof Date ? p.fecha : new Date(p.fecha);
+  const partes = Object.fromEntries(new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })
+    .formatToParts(f).map((x) => [x.type, x.value.replace('.', '')]));
+  let texto = `${partes.weekday} ${partes.day} ${partes.month}`;
+  if (f.getFullYear() !== new Date().getFullYear()) texto += ` ${f.getFullYear()}`;
+  if (p.conHora) texto += ` · ${String(f.getHours()).padStart(2, '0')}:${String(f.getMinutes()).padStart(2, '0')}`;
+  return texto;
+}
+
 // ----- Actividad reciente (igual que Almacen.describir del iPhone) ---------------
 
 export function describir(coleccion, v, dineroTxt) {
@@ -201,6 +214,7 @@ export function describir(coleccion, v, dineroTxt) {
     case 'deseos': return ['⭐️', `añadió a la wishlist: ${v.titulo}`, ''];
     case 'opciones': return ['⚖️', `propuso una opción: ${v.titulo}${v.precio > 0 ? ` (${dineroTxt(v.precio)})` : ''}`, v.escapadaId];
     case 'huchas': return ['🐷', `creó la hucha ${v.emoji} ${v.titulo}`, ''];
+    case 'planes': return [v.emoji || '🎭', `apuntó un plan: ${v.titulo} (${textoCuandoPlan(v)})`, ''];
     case 'aportaciones':
       return v.importe >= 0
         ? ['🐷', `metió ${dineroTxt(v.importe)} en la hucha`, '']
