@@ -13,10 +13,12 @@ import { sesion } from '../sesion.js';
 import { esc, diasEntre } from '../util.js';
 import { yaVivida, sorpresaOculta, totalDias, fechaParaDia, mediaValoracion } from '../modelos.js';
 import {
-  selloDe, selloDeMuestra, svgSello, imagenSello, sellosPasaporte, ciudadesQueFaltan, CIUDADES, colorTinta
+  selloDe, selloDeMuestra, svgSello, imagenSello, sellosPasaporte, ciudadesQueFaltan, CIUDADES, colorTinta,
+  descripcionSello
 } from '../sellos.js';
 import { cabeceraSeccion } from './revista.js';
 import { imprimirImagen, compartirImagen } from './revistaViaje.js';
+import { planesPasadosDelAno } from './planes.js';
 
 const repintar = () => window.dispatchEvent(new Event('escapadas:repintar'));
 const visibles = () => nube.datos.escapadas.filter((e) => !sorpresaOculta(e, sesion.miId));
@@ -36,8 +38,10 @@ export function pintarPasaporte() {
     const total = CIUDADES.length;
     const deCatalogo = lista.filter((x) => x.sello.clave.startsWith('ciudad-')).length;
     const paises = new Set(lista.map((x) => String(x.escapadas[0].paisCodigo || '').trim().toUpperCase()).filter(Boolean)).size;
+    // Lo que leen los lectores de pantalla (las mismas frases que VoiceOver en el iPhone).
+    const frase = `${lista.length} ${lista.length === 1 ? 'sello' : 'sellos'}${paises ? ` de ${paises} ${paises === 1 ? 'país' : 'países'}` : ''}. ${deCatalogo} de ${total} ciudades del catálogo.`;
     html += `
-      <div class="pasaporte-resumen">
+      <div class="pasaporte-resumen" role="group" aria-label="${esc(frase)}">
         <div><b class="cifra" style="color:var(--acento)">${lista.length}</b> <span style="font-weight:600">${lista.length === 1 ? 'sello' : 'sellos'}</span></div>
         ${paises ? `<span class="nota" style="margin:0;font-weight:600">${paises === 1 ? '1 país' : `${paises} países`}</span>` : ''}
       </div>
@@ -47,9 +51,11 @@ export function pintarPasaporte() {
         ${lista.map((x) => {
           const ultimo = x.escapadas[x.escapadas.length - 1];
           const viajes = x.escapadas.map((e) => `${e.titulo} · ${e.fechaInicio.getFullYear()}`).join('\n');
+          const etiqueta = descripcionSello(x.sello) + (x.escapadas.length > 1
+            ? `. Conseguido ${x.escapadas.length} veces: ${x.escapadas.map((e) => `${e.titulo} ${e.fechaInicio.getFullYear()}`).join(', ')}` : '');
           return `
             <div class="pasaporte-sello">
-              <a href="${enlaceViaje(ultimo)}" title="${esc(viajes)}" data-revivir="${esc(x.sello.clave)}">${svgSello(x.sello, 116)}</a>
+              <a href="${enlaceViaje(ultimo)}" title="${esc(viajes)}" aria-label="${esc(etiqueta)}" data-revivir="${esc(x.sello.clave)}">${svgSello(x.sello, 116)}</a>
               ${x.escapadas.length > 1 ? `<span class="veces" style="background:${colorTinta(x.sello.tinta)}">×${x.escapadas.length}</span>` : ''}
               <button class="volver-sellar" data-accion="volverASellar" data-clave="${esc(x.sello.clave)}" title="Volver a sellar">↻</button>
             </div>`;
@@ -60,7 +66,7 @@ export function pintarPasaporte() {
 
   const faltan = ciudadesQueFaltan(lista);
   if (faltan.length) {
-    html += `<button class="enlace" style="font-weight:600;color:var(--acento);padding:8px 0" data-accion="verSellosQueFaltan">${verFaltan ? '▴ Ocultar los que faltan' : `▾ Ver los ${faltan.length} que os faltan`}</button>`;
+    html += `<button class="enlace" style="font-weight:600;color:var(--acento);padding:8px 0" data-accion="verSellosQueFaltan" aria-expanded="${verFaltan}">${verFaltan ? '▴ Ocultar los que faltan' : `▾ Ver los ${faltan.length} que os faltan`}</button>`;
     if (verFaltan) {
       html += `<div class="pasaporte-faltan">${faltan.map((x) => `<div title="${esc(x.nombre)}, aún sin sello">${svgSello(selloDeMuestra(x), 88)}</div>`).join('')}</div>
         <p class="nota">Los sellos detallados llevan el monumento de la ciudad. Las demás ciudades del mundo os darán el sello de su país.</p>`;
@@ -150,8 +156,13 @@ export function mostrarSelloConseguido(s, titulo, alCerrar = () => {}) {
       <div class="titulo">${esc(titulo)}</div>
       <div class="sub">Ya está en vuestro pasaporte</div>
       <button class="principal ancho" type="button">¡Qué bonito!</button>
-    </div>`;
+    </div>
+    <div class="solo-lectores" aria-live="assertive"></div>`;
   document.body.append(capa);
+  // Se anuncia con una región aria-live (se rellena un poco después para que se lea).
+  setTimeout(() => {
+    capa.querySelector('[aria-live]').textContent = `¡Sello conseguido! ${titulo}. Ya está en vuestro pasaporte.`;
+  }, 100);
 
   let cerrando = false;
   const cerrar = () => {
@@ -233,8 +244,22 @@ function resumenAno(ano, escapadas) {
     paises: new Set(viajes.map((e) => String(e.paisCodigo || '').trim().toUpperCase()).filter(Boolean)).size,
     retos: viajes.reduce((t, e) => t + retosDe(e.id).filter((r) => r.completado).length, 0),
     gastado: viajes.reduce((t, e) => t + gastosDe(e.id).reduce((s, g) => s + (g.importe || 0), 0), 0),
-    mejor, mes, sellos, sellosNuevos: nuevos
+    mejor, mes, sellos, sellosNuevos: nuevos,
+    // Aparte: los planes de un día ya pasados de ese año (no dan sellos).
+    planes: planesPasadosDelAno(ano)
   };
+}
+
+/** Texto alternativo de la imagen del anuario: todo el resumen en frases. */
+function textoAnuario(r) {
+  const n = (v, uno, varios) => `${v} ${v === 1 ? uno : varios}`;
+  let t = `Anuario de ${r.ano}: ${n(r.viajes.length, 'escapada', 'escapadas')}, ${n(r.dias, 'día fuera', 'días fuera')}, ${n(r.paises, 'país', 'países')} y ${n(r.retos, 'reto', 'retos')}.`;
+  if (r.planes > 0) t += ` Y ${n(r.planes, 'plan de un día', 'planes de un día')}.`;
+  if (r.sellos.length) t += ` Sellos: ${r.sellos.map((s) => s.titulo).join(', ')}.`;
+  const media = r.mejor && mediaValoracion(r.mejor.valoracion);
+  if (media) t += ` La mejor: ${r.mejor.titulo}, ${media.toFixed(1).replace('.', ',')} estrellas.`;
+  if (r.mes) t += ` El mes más viajero: ${r.mes}.`;
+  return t;
 }
 
 const ANCHO = 360;
@@ -310,17 +335,26 @@ async function dibujarAno(r) {
     ctx.fillText((v === 1 ? uno : varios).toUpperCase(), cx, 222);
     espaciado(ctx, 0);
   });
+  // Justo debajo, los planes de un día del año (si hubo alguno).
+  let yRaya = 234;
+  if (r.planes > 0) {
+    ctx.fillStyle = C.coral;
+    ctx.font = `italic 600 14px ${SERIF}`;
+    ctx.fillText(r.planes === 1 ? 'y 1 plan de un día 🎭' : `y ${r.planes} planes de un día 🎭`, ANCHO / 2, 246);
+    yRaya = 258;
+  }
   ctx.fillStyle = C.linea;
-  ctx.fillRect(m, 234, util, 1);
+  ctx.fillRect(m, yRaya, util, 1);
 
   // Hasta seis sellos en dos filas, un poco montados (como en un pasaporte de verdad).
   const LADO = 96;
-  let yFin = 246;
+  const ySellos = yRaya + 12;
+  let yFin = ySellos;
   for (let fila = 0; fila * 3 < imagenes.length; fila++) {
     const enFila = imagenes.slice(fila * 3, fila * 3 + 3);
     const anchoFila = enFila.length * LADO - (enFila.length - 1) * 6;
     let x = (ANCHO - anchoFila) / 2;
-    const y = 246 + fila * (LADO - 8);
+    const y = ySellos + fila * (LADO - 8);
     for (const img of enFila) {
       if (img) ctx.drawImage(img, x, y, LADO, LADO);
       x += LADO - 6;
@@ -414,7 +448,7 @@ export function pintarAnuario(parametro) {
 
   const nombre = `Anuario - Escapadas ${ano}`;
   if (hecho?.url) {
-    html += `<div class="revista-hoja"><img src="${hecho.url}" alt="Anuario de ${ano}"></div>
+    html += `<div class="revista-hoja"><img src="${hecho.url}" alt="${esc(textoAnuario(r))}"></div>
       <div class="acciones" style="justify-content:center">
         <a class="boton principal" href="${hecho.url}" download="${esc(nombre)}.png">⬇️ Descargar la imagen</a>
         <button data-accion="anuarioPdf" data-ano="${ano}">📄 Guardar en PDF</button>
@@ -425,8 +459,35 @@ export function pintarAnuario(parametro) {
   } else {
     html += '<div class="revista-hoja esperando"><div class="cargando">Maquetando el anuario…</div></div>';
   }
-  html += '<p class="nota" style="text-align:center">Cuenta las escapadas ya vividas que empezaron ese año. Se crea en este navegador y no se sube a ningún sitio. Para el PDF, elegid «Guardar como PDF» en la ventana de imprimir.</p>';
+  html += '<p class="nota" style="text-align:center">Cuenta las escapadas ya vividas que empezaron ese año y, aparte, los planes de un día. Se crea en este navegador y no se sube a ningún sitio. Para el PDF, elegid «Guardar como PDF» en la ventana de imprimir.</p>';
   return html;
+}
+
+// ----- Aviso del anuario (en Próximas) --------------------------------------------------------
+// En el iPhone llega una notificación el 31 de diciembre a las 19:00. La web no tiene
+// notificaciones: sale una tarjeta arriba en Próximas del 31 de diciembre al 15 de enero
+// (en enero, la del año anterior). Con ✕ se cierra (se apunta en este navegador).
+
+const claveAnuarioVisto = (ano) => `anuario_visto_${ano}`;
+
+export function htmlAvisoAnuario(hoy = new Date()) {
+  let ano = null;
+  if (hoy.getMonth() === 11 && hoy.getDate() === 31) ano = hoy.getFullYear();
+  else if (hoy.getMonth() === 0 && hoy.getDate() <= 15) ano = hoy.getFullYear() - 1;
+  if (ano === null) return '';
+  try { if (localStorage.getItem(claveAnuarioVisto(ano))) return ''; } catch { /* sin almacenamiento */ }
+  const n = visibles().filter((e) => e.fechaInicio.getFullYear() === ano).length;
+  if (!n) return '';
+  const cuando = hoy.getFullYear() === ano ? 'este año' : `en ${ano}`;
+  return `
+    <div class="aviso-anuario">
+      <a href="#/anuario/${ano}">
+        <span class="emoji" aria-hidden="true">📖</span>
+        <span><b>Ya está vuestro ${ano} en escapadas</b>
+        <span class="nota" style="margin:0">${n} ${n === 1 ? 'escapada' : 'escapadas'} ${cuando}. Tocad para ver vuestro anuario y compartirlo.</span></span>
+      </a>
+      <button class="cerrar" data-accion="cerrarAvisoAnuario" data-ano="${ano}" aria-label="Cerrar el aviso del anuario">✕</button>
+    </div>`;
 }
 
 // ----- Acciones ------------------------------------------------------------------------------
@@ -448,6 +509,10 @@ document.addEventListener('contextmenu', (ev) => {
 
 export const acciones = {
   volverASellar(el) { revivir(el.dataset.clave); },
+  cerrarAvisoAnuario(el) {
+    try { localStorage.setItem(claveAnuarioVisto(el.dataset.ano), '1'); } catch { /* sin almacenamiento */ }
+    repintar();
+  },
   verSellosQueFaltan() {
     verFaltan = !verFaltan;
     repintar();

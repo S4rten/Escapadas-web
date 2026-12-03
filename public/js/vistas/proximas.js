@@ -16,7 +16,7 @@ import { pedirEntrada, cancelarPeticion } from '../nube.js';
 import * as fechas from './fechas.js';
 import * as hucha from './hucha.js';
 import { htmlFoto, htmlCredito, archivoFoto, colorViaje, tarjetaViaje, cabeceraSeccion } from './revista.js';
-import { htmlTiraRecuerdos } from './pasaporte.js';
+import { htmlTiraRecuerdos, htmlAvisoAnuario } from './pasaporte.js';
 import * as planes from './planes.js';
 import { elegir } from '../ui.js';
 
@@ -146,6 +146,8 @@ export function pintar() {
   else if (primero?.plan) html += planes.portadaPlan(primero.plan);
   else html += portadaVacia();
   html += `<div style="height:8px"></div>${avisos()}`;
+  // Del 31 de diciembre al 15 de enero: «Ya está vuestro AAAA en escapadas» (pasaporte.js).
+  html += htmlAvisoAnuario();
 
   const vividas = nube.datos.escapadas.filter(yaVivida).sort((a, b) => b.fechaInicio - a.fechaInicio).slice(0, 3);
   // Solo hay planes de un día: no se dice nada de «sin escapadas».

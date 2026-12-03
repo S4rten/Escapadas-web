@@ -15,6 +15,9 @@ import { esc, recortado, inicioDelDia, sumarDias, diasEntre, nuevoId, urlMapa, a
 import { textoCuandoPlan } from '../modelos.js';
 import { abrirFormulario, aviso, confirmar } from '../ui.js';
 import { urlFoto, paginaFoto } from '../fotos.js';
+import { cargarTiempo, prevision, emojiTiempo, descripcionTiempo } from '../tiempo.js';
+import { buscarDirecciones } from '../cerca.js';
+import { localizarDestino } from '../geo.js';
 
 /** Emojis para elegir rápido (los mismos que en el iPhone). */
 export const EMOJIS_PLAN = ['🎭', '🎬', '🎵', '🍽️', '🍻', '⚽', '🎨', '🎉', '🏛️', '🧘', '🎳', '📍'];
@@ -37,6 +40,9 @@ function cuentaAtras(p) {
 const planes = () => (nube.datos.planes || []).filter((p) => p.fecha instanceof Date);
 export const planesProximos = () => planes().filter((p) => !yaPasado(p)).sort((a, b) => a.fecha - b.fecha);
 const planesPasados = () => planes().filter(yaPasado).sort((a, b) => b.fecha - a.fecha);
+
+/** Planes de un día ya pasados de ese año (para el anuario). */
+export const planesPasadosDelAno = (ano) => planes().filter((p) => yaPasado(p) && p.fecha.getFullYear() === ano).length;
 
 /**
  * Escapadas y planes juntos en una sola línea, por fecha (como ElementoProximo.ordenar
@@ -158,25 +164,103 @@ function htmlFotoPlan(p, tamano) {
 const objetivo = (p) => (p.conHora ? p.fecha : inicioDelDia(p.fecha));
 const subtitulo = (p) => (recortado(p.lugar) ? `${p.lugar} · ${textoCuandoPlan(p)}` : textoCuandoPlan(p));
 
-/** La portada grande del próximo plan, como la de la próxima escapada. */
-function htmlCuenta(fin) {
+/** Lo que falta: { resto (s), dias, horas, minutos }. */
+function falta(fin) {
   const resto = Math.floor((fin - new Date()) / 1000);
+  return { resto, dias: Math.floor(resto / 86400), horas: Math.floor((resto % 86400) / 3600), minutos: Math.floor((resto % 3600) / 60) };
+}
+
+function htmlCuenta(fin) {
+  const { resto, dias, horas, minutos } = falta(fin);
   if (resto <= 0) return '<div><b>¡Es hoy!</b>A disfrutar</div>';
-  const dias = Math.floor(resto / 86400);
-  const horas = Math.floor((resto % 86400) / 3600);
-  const minutos = Math.floor((resto % 3600) / 60);
   return `<div><b>${dias}</b>${dias === 1 ? 'día' : 'días'}</div>
     <div><b>${dos(horas)}</b>horas</div>
     <div><b>${dos(minutos)}</b>minutos</div>`;
 }
 
+/** Para lectores de pantalla: «Faltan 2 días, 3 horas y 1 minuto» (como VoiceOver en el iPhone). */
+function textoCuenta(fin) {
+  const { resto, dias, horas, minutos } = falta(fin);
+  if (resto <= 0) return '¡Es hoy! A disfrutar';
+  const partes = [];
+  if (dias > 0) partes.push(`${dias} ${dias === 1 ? 'día' : 'días'}`);
+  if (dias > 0 || horas > 0) partes.push(`${horas} ${horas === 1 ? 'hora' : 'horas'}`);
+  partes.push(`${minutos} ${minutos === 1 ? 'minuto' : 'minutos'}`);
+  const lista = partes.length > 1 ? `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}` : partes[0];
+  return `${dias === 0 && horas === 0 && minutos === 1 ? 'Falta' : 'Faltan'} ${lista}`;
+}
+
 // La cuenta atrás avanza sola: cada 30 s se cambian solo sus números (sin repintar la página).
 setInterval(() => {
   for (const el of document.querySelectorAll('[data-cuenta-plan]')) {
-    const html = htmlCuenta(new Date(Number(el.dataset.cuentaPlan)));
+    const fin = new Date(Number(el.dataset.cuentaPlan));
+    const html = htmlCuenta(fin);
     if (el.innerHTML !== html) el.innerHTML = html;
+    el.setAttribute('aria-label', textoCuenta(fin));
   }
 }, 30000);
+
+// ----- El tiempo del plan (portada grande) ----------------------------------------------------
+// Solo si tiene sitio y es de hoy a 7 días. El sitio se busca una vez (OpenStreetMap y, si no,
+// el buscador de Open-Meteo) y sus coordenadas se guardan en este navegador. Si no se
+// encuentra o falla la previsión, no sale nada.
+
+const claveSitio = (lugar) => `plan_sitio_${lugar.trim().toLowerCase()}`;
+const buscandoSitio = new Set();
+
+/** { lat, lon } del sitio, o null (si no se sabe aún, se busca y se repinta al llegar). */
+function coordenadasSitio(lugar) {
+  const clave = claveSitio(lugar);
+  let guardado = null;
+  try { guardado = JSON.parse(localStorage.getItem(clave) || 'null'); } catch { guardado = null; }
+  if (guardado?.lat != null) return guardado;
+  // No encontrado: se vuelve a probar a la semana.
+  if (guardado?.nada && Date.now() - guardado.en < 7 * 24 * 3600000) return null;
+  if (!buscandoSitio.has(clave)) {
+    buscandoSitio.add(clave);
+    (async () => {
+      let sitio = null;
+      const osm = await buscarDirecciones(lugar, 1);
+      if (osm && osm[0]) sitio = { lat: osm[0].lat, lon: osm[0].lon };
+      if (!sitio) {
+        const d = await localizarDestino(lugar);
+        if (d) sitio = { lat: d.latitud, lon: d.longitud };
+      }
+      try { localStorage.setItem(clave, JSON.stringify(sitio || { nada: true, en: Date.now() })); } catch { /* sin espacio */ }
+      buscandoSitio.delete(clave);
+      if (sitio) repintar();
+    })();
+  }
+  return null;
+}
+
+function htmlTiempoPlan(p) {
+  const lugar = recortado(p.lugar);
+  if (!lugar) return '';
+  const dias = diasEntre(new Date(), p.fecha);
+  if (dias < 0 || dias > 7) return '';
+  const c = coordenadasSitio(lugar);
+  if (!c) return '';
+  const t = prevision(c.lat, c.lon, p.fecha);
+  if (!t) {
+    cargarTiempo(c.lat, c.lon);      // repinta al llegar; si falla, no sale nada
+    return '';
+  }
+  const desc = descripcionTiempo(t.codigo);
+  const max = t.maxima != null ? Math.round(t.maxima) : null;
+  const min = t.minima != null ? Math.round(t.minima) : null;
+  const lluvia = t.probabilidadLluvia != null ? Math.round(t.probabilidadLluvia) : null;
+  const grados = (n) => `${n} ${Math.abs(n) === 1 ? 'grado' : 'grados'}`;
+  const frase = [`Tiempo previsto: ${desc}`,
+    max != null ? `máxima ${grados(max)}` : '', min != null ? `mínima ${grados(min)}` : '',
+    lluvia != null ? `${lluvia} por ciento de lluvia` : ''].filter(Boolean).join(', ');
+  return `
+    <div class="tiempo-plan" role="img" aria-label="${esc(frase)}">
+      <span>${emojiTiempo(t.codigo)} ${esc(desc)}</span>
+      ${max != null && min != null ? `<span>Máx / mín: ${max}° / ${min}°</span>` : ''}
+      ${lluvia != null ? `<span class="${lluvia >= 50 ? 'lluvia-alta' : ''}">💧 ${lluvia} %</span>` : ''}
+    </div>`;
+}
 
 export function portadaPlan(p) {
   return `
@@ -187,7 +271,8 @@ export function portadaPlan(p) {
           <div class="kicker">Próximo plan</div>
           <div class="titular">${esc(p.titulo)}</div>
           <div class="entradilla">${esc(subtitulo(p))}</div>
-          <div class="cuenta" data-cuenta-plan="${objetivo(p).getTime()}">${htmlCuenta(objetivo(p))}</div>
+          <div class="cuenta" data-cuenta-plan="${objetivo(p).getTime()}" role="timer" aria-live="off" aria-label="${esc(textoCuenta(objetivo(p)))}">${htmlCuenta(objetivo(p))}</div>
+          ${htmlTiempoPlan(p)}
           <div class="pildoras"><button class="pildora principal" data-accion="abrirPlan" data-id="${esc(p.id)}">Abrir el plan ›</button></div>
         </div>
       </div>
@@ -195,12 +280,32 @@ export function portadaPlan(p) {
     </section>`;
 }
 
+/**
+ * Para lectores de pantalla: «Plan de un día: Teatro, en Teatro Real, sábado, 12 de
+ * diciembre, a las 20:30. Faltan 5 días.» (las mismas frases que VoiceOver en el iPhone).
+ */
+function etiquetaPlan(p) {
+  const dia = new Intl.DateTimeFormat('es-ES', {
+    weekday: 'long', day: 'numeric', month: 'long', ...(p.fecha.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {})
+  }).format(p.fecha).replace(/^(\p{L}+) /u, '$1, ');
+  let t = `Plan de un día: ${p.titulo}`;
+  if (recortado(p.lugar)) t += `, en ${recortado(p.lugar)}`;
+  t += `, ${dia}`;
+  if (p.conHora) t += `, a las ${dos(p.fecha.getHours())}:${dos(p.fecha.getMinutes())}`;
+  t += '.';
+  if (!yaPasado(p)) {
+    const d = diasEntre(new Date(), p.fecha);
+    t += d <= 0 ? ' Es hoy.' : d === 1 ? ' Es mañana.' : ` Faltan ${d} días.`;
+  }
+  return t;
+}
+
 /** La tarjeta de un plan en «En el horizonte», como la de una escapada. */
 export function tarjetaPlan(p) {
   const d = diasEntre(new Date(), p.fecha);
   const estado = d <= 0 ? 'Es hoy' : d === 1 ? 'Es mañana' : `Faltan ${d} días`;
   return `
-    <a class="tarjeta-viaje" href="#" data-accion="abrirPlan" data-id="${esc(p.id)}">
+    <a class="tarjeta-viaje" href="#" data-accion="abrirPlan" data-id="${esc(p.id)}" aria-label="${esc(etiquetaPlan(p))}">
       <div class="tv-foto foto-plan" style="--color:${colorPlan(p)}">
         ${htmlFotoPlan(p, 'tarjeta')}
         <span class="tv-estado">${esc(estado)}</span>
@@ -217,7 +322,7 @@ export function fila(p) {
   const cuenta = cuentaAtras(p);
   const sub = recortado(p.lugar) ? `${textoCuandoPlan(p)} · ${p.lugar}` : textoCuandoPlan(p);
   return `
-    <div class="fila pulsable fila-plan" data-accion="abrirPlan" data-enter="abrirPlan" data-id="${esc(p.id)}" role="button" tabindex="0">
+    <div class="fila pulsable fila-plan" data-accion="abrirPlan" data-enter="abrirPlan" data-id="${esc(p.id)}" role="button" tabindex="0" aria-label="${esc(etiquetaPlan(p))}">
       <div class="emoji-plan">${esc(p.emoji || '🎭')}</div>
       <div class="cuerpo"><div class="titulo">${esc(p.titulo)}</div><div class="sub">${esc(sub)}</div></div>
       ${cuenta ? `<span class="cuenta-plan">${esc(cuenta)}</span>` : ''}
@@ -265,7 +370,10 @@ function archivoIcs(p) {
   const lineas = [
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Nuestras Escapadas//Planes de un dia//ES', 'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH', 'BEGIN:VEVENT',
-    `UID:${p.id}@nuestras-escapadas`, `DTSTAMP:${utc(new Date())}`
+    // El UID es siempre el mismo para el plan y SEQUENCE crece en cada descarga: así los
+    // calendarios que lo respetan (Google, Apple) actualizan el evento en vez de duplicarlo.
+    `UID:${p.id}@nuestras-escapadas`, `DTSTAMP:${utc(new Date())}`,
+    `SEQUENCE:${Math.floor(Date.now() / 1000)}`, `LAST-MODIFIED:${utc(new Date())}`
   ];
   if (p.conHora) {
     lineas.push(`DTSTART:${utc(p.fecha)}`, `DTEND:${utc(new Date(p.fecha.getTime() + 2 * 3600 * 1000))}`);
@@ -283,7 +391,12 @@ function archivoIcs(p) {
   return `${lineas.map(plegar).join('\r\n')}\r\n`;
 }
 
+// Si este navegador ya descargó el plan al calendario (para decir «Actualizar» y avisar al borrar).
+const claveIcs = (id) => `planes_ics_${id}`;
+const yaEnCalendario = (id) => { try { return !!localStorage.getItem(claveIcs(id)); } catch { return false; } };
+
 function descargarIcs(p) {
+  try { localStorage.setItem(claveIcs(p.id), String(Date.now())); } catch { /* sin espacio */ }
   const blob = new Blob([archivoIcs(p)], { type: 'text/calendar;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -353,8 +466,11 @@ export function abrirFormularioPlan(existente = null) {
       return undefined;
     },
     alBorrar: existente ? () => {
-      if (!confirmar('¿Borrar este plan?\n\nSe borra para los dos. Si lo añadisteis al calendario, allí sigue.')) return false;
+      // La web no puede quitarlo del calendario: se avisa si se descargó desde aquí.
+      const extra = yaEnCalendario(existente.id) ? ' Si lo añadisteis a vuestro calendario, borradlo también allí.' : '';
+      if (!confirmar(`¿Borrar este plan?\n\nSe borra para los dos.${extra}`)) return false;
       borrar('planes', existente.id);
+      try { localStorage.removeItem(claveIcs(existente.id)); } catch { /* nada */ }
       return true;
     } : null,
     textoBorrar: 'Borrar plan'
@@ -383,7 +499,7 @@ export function abrirFormularioPlan(existente = null) {
   const caja = document.createElement('div');
   caja.className = 'campo';
   caja.innerHTML = `
-    <button type="button" class="ancho" data-calendario>📅 Añadir al calendario</button>
+    <button type="button" class="ancho" data-calendario>📅 ${existente && yaEnCalendario(existente.id) ? 'Actualizar en el calendario' : 'Añadir al calendario'}</button>
     <div class="ayuda" data-ayuda-calendario></div>`;
   m.querySelector('.contenido')?.append(caja);
 
@@ -409,9 +525,12 @@ export function abrirFormularioPlan(existente = null) {
       return;
     }
     const plan = guardarPlan(v);
+    const actualizar = yaEnCalendario(plan.id);
     descargarIcs(plan);
     m.close();
-    aviso('Plan guardado. Abrid el archivo descargado para añadirlo al calendario.');
+    aviso(actualizar
+      ? 'Plan guardado. Abrid el archivo descargado: el evento del calendario se actualiza, no se duplica.'
+      : 'Plan guardado. Abrid el archivo descargado para añadirlo al calendario.');
   });
 }
 

@@ -348,7 +348,7 @@ export const acciones = {
       titulo: 'Saldar cuentas',
       textoGuardar: 'Registrar',
       campos: [
-        { id: 'importe', etiqueta: `${nombreDe(deId, sesion.miId)} paga a ${nombreDe(aId, sesion.miId)} (€)`, tipo: 'numero', valor: redondear2(Math.abs(r.saldo)) }
+        { id: 'importe', etiqueta: `${nombreDe(deId, sesion.miId)} paga a ${nombreDe(aId, sesion.miId)} (€)`, tipo: 'numero', valor: Math.round(Math.abs(r.saldo) * 100) / 100 }   // igual que en el iPhone
       ],
       nota: 'Apunta aquí cuando uno le pase el dinero al otro (Bizum, transferencia…). No cuenta como gasto del viaje.',
       alGuardar(v) {
