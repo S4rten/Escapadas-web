@@ -59,7 +59,30 @@ Todo lo que movéis o creáis se guarda en la nube y sale igual en los iPhones.
 - **📅 Añadir al calendario** guarda el plan y descarga un archivo `.ics`:
   - con hora, es un evento de 2 h con aviso 1 h antes;
   - sin hora, es un evento de todo el día.
+  - el evento lleva siempre el mismo UID, y además SEQUENCE y LAST-MODIFIED: si se vuelve a descargar un plan cambiado, Google Calendar y el calendario de Apple lo actualizan en vez de duplicarlo;
+  - si este navegador ya lo descargó, el botón dice «Actualizar en el calendario»;
+  - al borrar un plan que se descargó, se recuerda que hay que borrarlo también del calendario (la web no puede).
+- **El tiempo**: la portada de un plan con sitio, de hoy a 7 días vista, enseña la previsión (Open-Meteo). El sitio se busca una vez en OpenStreetMap y se guarda en el navegador.
 - Los datos están en la colección `planes`, la misma que usa el iPhone.
+
+### Anuario: aviso de fin de año y planes de un día
+
+- Del 31 de diciembre al 15 de enero sale arriba en Próximas «📖 Ya está vuestro AAAA en escapadas», con un enlace al anuario. En el iPhone es una notificación. Se cierra con ✕.
+- El anuario añade, debajo de las cifras, «y N planes de un día 🎭» con los planes ya pasados de ese año.
+- Lectores de pantalla: el pasaporte, los sellos, el anuario, la cuenta atrás y los planes tienen las mismas frases que lee VoiceOver en el iPhone.
+- **Anuario en pantalla grande** (`anuarioAncho.js`). Es la misma doble página apaisada que la revista y comparte con ella el selector «🖥️ Pantalla grande / 📱 Historia (9:16)».
+  - A la izquierda, un mosaico con las fotos de los destinos y «Vuestro AAAA en escapadas».
+  - A la derecha:
+    - una cenefa que mezcla las de las ciudades visitadas;
+    - las cifras del año, con los sellos estampados al lado;
+    - el año mes a mes, con las escapadas en barras y los planes con su emoji;
+    - los planes de un día por tipo y el reto completado destacado;
+    - la mejor escapada, el mes más viajero y lo gastado.
+- **Al abrir el anuario**, la cifras cuentan hacia arriba, los sellos caen uno a uno y la doble página se abre desde el lomo. Solo pasa la primera vez que se ve cada anuario, y no pasa si el sistema tiene activado «reducir movimiento».
+- **▶️ Ver vuestro año** (`paseAno.js`) es un pase de páginas a pantalla completa, al estilo de un resumen anual.
+  - Páginas: portada, veces que os escapasteis, días fuera y países, mes más viajero, la mejor, planes de un día, retos completados, sellos que caen y «¡Por un AAAA lleno de escapadas!» con el botón de descarga.
+  - Pasa solo cada 6 s. Se para con ❚❚ o con la barra espaciadora.
+  - Se maneja con las flechas o tocando a los lados, y se cierra con Escape.
 - **En el calendario** de la web también salen:
   - como barra de un día con su emoji y su hora; los pasados, atenuados;
   - en la lista de «Este mes».

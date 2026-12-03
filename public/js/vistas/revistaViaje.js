@@ -255,6 +255,12 @@ function oscurecer(hex, f) {
   return `rgb(${c.join(',')})`;
 }
 
+// Para el anuario (pasaporte.js): el mismo formato elegido y las mismas herramientas de dibujo.
+export { formatoActual };
+export const herramientasDibujo = () => ({
+  cargarImagen, urlDirecta, llenar, ajustar, unaLinea, recortar, cajaRedonda, espaciado, oscurecer, SERIF, SANS, C
+});
+
 async function dibujar(d) {
   if (d.formato === 'pantalla') {
     const herramientas = {

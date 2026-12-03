@@ -42,7 +42,17 @@ export const planesProximos = () => planes().filter((p) => !yaPasado(p)).sort((a
 const planesPasados = () => planes().filter(yaPasado).sort((a, b) => b.fecha - a.fecha);
 
 /** Planes de un día ya pasados de ese año (para el anuario). */
-export const planesPasadosDelAno = (ano) => planes().filter((p) => yaPasado(p) && p.fecha.getFullYear() === ano).length;
+export const listaPlanesPasadosDelAno = (ano) => planes().filter((p) => yaPasado(p) && p.fecha.getFullYear() === ano)
+  .sort((a, b) => a.fecha - b.fecha);
+export const planesPasadosDelAno = (ano) => listaPlanesPasadosDelAno(ano).length;
+
+/** Cómo se llama cada tipo de plan (por su emoji), para el anuario: ['teatro', 'teatros']. */
+export const NOMBRE_TIPO_PLAN = {
+  '🎭': ['teatro', 'teatros'], '🎬': ['cine', 'cines'], '🎵': ['concierto', 'conciertos'],
+  '🍽️': ['comida o cena', 'comidas y cenas'], '🍻': ['ronda de cañas', 'rondas de cañas'], '⚽': ['partido', 'partidos'],
+  '🎨': ['exposición', 'exposiciones'], '🎉': ['fiesta', 'fiestas'], '🏛️': ['visita', 'visitas'],
+  '🧘': ['rato de calma', 'ratos de calma'], '🎳': ['partida de bolos', 'partidas de bolos'], '📍': ['plan', 'planes']
+};
 
 /**
  * Escapadas y planes juntos en una sola línea, por fecha (como ElementoProximo.ordenar

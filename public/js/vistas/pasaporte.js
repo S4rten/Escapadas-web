@@ -17,8 +17,11 @@ import {
   descripcionSello
 } from '../sellos.js';
 import { cabeceraSeccion } from './revista.js';
-import { imprimirImagen, compartirImagen } from './revistaViaje.js';
-import { planesPasadosDelAno } from './planes.js';
+import { imprimirImagen, compartirImagen, formatoActual, herramientasDibujo } from './revistaViaje.js';
+import { planesPasadosDelAno, listaPlanesPasadosDelAno } from './planes.js';
+import { archivoFoto } from './revista.js';
+import { dibujarAnoAncho, diasPorMes } from './anuarioAncho.js';
+import { abrirPaseAno, contar } from './paseAno.js';
 
 const repintar = () => window.dispatchEvent(new Event('escapadas:repintar'));
 const visibles = () => nube.datos.escapadas.filter((e) => !sorpresaOculta(e, sesion.miId));
@@ -250,6 +253,26 @@ function resumenAno(ano, escapadas) {
   };
 }
 
+/**
+ * Lo que además necesitan el anuario de pantalla grande y el pase «Ver vuestro año»:
+ * los planes, los retos completados, los días de cada mes y la foto de cada destino
+ * (null si alguna aún se está buscando).
+ */
+function resumenCompleto(ano, escapadas) {
+  const r = resumenAno(ano, escapadas);
+  const porMes = diasPorMes(r.viajes, ano);
+  const maximo = Math.max(0, ...porMes);
+  return {
+    ...r,
+    planesLista: listaPlanesPasadosDelAno(ano),
+    retosHechos: r.viajes.flatMap((e) => retosDe(e.id).filter((x) => x.completado && (x.texto || '').trim())
+      .map((x) => ({ id: x.id, texto: x.texto.trim(), viaje: e.titulo }))),
+    porMes,
+    mesNumero: maximo > 0 ? porMes.indexOf(maximo) : -1,
+    archivos: r.viajes.map((e) => archivoFoto(e))
+  };
+}
+
 /** Texto alternativo de la imagen del anuario: todo el resumen en frases. */
 function textoAnuario(r) {
   const n = (v, uno, varios) => `${v} ${v === 1 ? uno : varios}`;
@@ -407,8 +430,31 @@ async function dibujarAno(r) {
   return new Promise((listo, fallo) => lienzo.toBlob((b) => (b ? listo(b) : fallo(new Error('sin imagen'))), 'image/png'));
 }
 
-const anuarios = new Map();      // año -> { firma, url, blob } o { firma, error }
+const anuarios = new Map();      // "año|formato" -> { firma, url, blob, formato } o { firma, error }
 const haciendo = new Set();
+
+// La animación al abrirlo (las cifras cuentan, los sellos caen y la doble página se abre)
+// solo sale la primera vez que se ve cada anuario, no en cada repintado de la pantalla.
+let ultimaVista = null;
+let ultimaImagen = null;
+window.addEventListener('hashchange', () => { ultimaVista = null; ultimaImagen = null; });
+
+/** La cabecera viva encima del anuario: las cifras, los sellos y «▶️ Ver vuestro año». */
+function htmlAnuarioVivo(r, animar) {
+  const cifras = [
+    [r.viajes.length, 'escapada', 'escapadas'], [r.dias, 'día fuera', 'días fuera'],
+    [r.paises, 'país', 'países'], [r.planes, 'plan de un día', 'planes de un día'], [r.retos, 'reto', 'retos']
+  ].filter(([v], i) => i !== 3 || v > 0);
+  return `
+    <div class="anuario-vivo ${animar ? 'animar' : ''}">
+      <div class="cifras-vivas">${cifras.map(([v, uno, varios], i) => `
+        <div style="--retardo:${i * 0.12}s"><b data-contar="${v}">${v}</b><span>${v === 1 ? uno : varios}</span></div>`).join('')}
+      </div>
+      ${r.sellos.length ? `<div class="sellos-vivos" aria-hidden="true">${r.sellos.slice(0, 6).map((s, i) =>
+        `<div style="--retardo:${0.5 + i * 0.3}s;--giro:${[-8, 6, -3, 9, -6, 3][i]}deg">${svgSello(s, 72)}</div>`).join('')}</div>` : ''}
+      <button class="principal" data-accion="verPaseAno" data-ano="${r.ano}">▶️ Ver vuestro año</button>
+    </div>`;
+}
 
 export function pintarAnuario(parametro) {
   let html = cabeceraSeccion('Recuerdos', 'Vuestro año en escapadas', '<a class="boton" href="#/recuerdos">‹ Recuerdos</a>', { primera: true });
@@ -424,40 +470,68 @@ export function pintarAnuario(parametro) {
       `<a class="${a === ano ? 'activo' : ''}" href="#/anuario/${a}">${a}</a>`).join('')}</div>`;
   }
 
-  const r = resumenAno(ano, escapadas);
+  // Dos formatos, los mismos que la revista (y el mismo elegido): pantalla grande o 9:16.
+  const formato = formatoActual();
+  const ancha = formato === 'pantalla';
+  html += `
+    <div class="chips-ano" role="group" aria-label="Formato del anuario">
+      <a href="#" class="${ancha ? 'activo' : ''}" data-accion="formatoAnuario" data-formato="pantalla">🖥️ Pantalla grande</a>
+      <a href="#" class="${!ancha ? 'activo' : ''}" data-accion="formatoAnuario" data-formato="historia">📱 Historia (9:16)</a>
+    </div>`;
+
+  const r = resumenCompleto(ano, escapadas);
+  const clave = `${ano}|${formato}`;
   const firma = JSON.stringify({
     ...r, viajes: r.viajes.map((e) => e.id), mejor: r.mejor?.id || '', mejorTitulo: r.mejor?.titulo || '',
-    mediaMejor: r.mejor ? mediaValoracion(r.mejor.valoracion) : 0, sellos: r.sellos.map((s) => `${s.clave}|${s.fecha}`)
+    mediaMejor: r.mejor ? mediaValoracion(r.mejor.valoracion) : 0, sellos: r.sellos.map((s) => `${s.clave}|${s.fecha}`),
+    planesLista: r.planesLista.map((p) => `${p.id}|${p.emoji}|${+p.fecha}`), formato
   });
-  const hecho = anuarios.get(ano);
-  if ((!hecho || hecho.firma !== firma) && !haciendo.has(ano)) {
-    haciendo.add(ano);
+  // En pantalla grande, se espera a saber las fotos del mosaico (se repinta sola al llegar).
+  const buscandoFotos = ancha && r.archivos.slice(0, 4).some((a) => a === null);
+  const hecho = anuarios.get(clave);
+  if (!buscandoFotos && (!hecho || hecho.firma !== firma) && !haciendo.has(clave)) {
+    haciendo.add(clave);
     setTimeout(async () => {
       try {
-        const blob = await dibujarAno(r);
-        if (anuarios.get(ano)?.url) URL.revokeObjectURL(anuarios.get(ano).url);
-        anuarios.set(ano, { firma, blob, url: URL.createObjectURL(blob) });
+        let blob;
+        if (ancha) {
+          // Si alguna foto no deja sacar la imagen, se rehace sin fotos.
+          try { blob = await dibujarAnoAncho(r, herramientasDibujo()); } catch { blob = await dibujarAnoAncho(r, herramientasDibujo(), { conFotos: false }); }
+        } else {
+          blob = await dibujarAno(r);
+        }
+        if (anuarios.get(clave)?.url) URL.revokeObjectURL(anuarios.get(clave).url);
+        anuarios.set(clave, { firma, blob, url: URL.createObjectURL(blob), formato });
       } catch {
-        anuarios.set(ano, { firma, error: true });
+        anuarios.set(clave, { firma, error: true });
       } finally {
-        haciendo.delete(ano);
+        haciendo.delete(clave);
         repintar();
       }
     }, 0);
   }
 
+  const quieto = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const animar = clave !== ultimaVista && !quieto;           // la cabecera: al llegar a este anuario
+  ultimaVista = clave;
+  const abrirse = !!hecho?.url && hecho.url !== ultimaImagen && !quieto;   // la doble página: al estar lista
+  if (hecho?.url) ultimaImagen = hecho.url;
+  html += htmlAnuarioVivo(r, animar);
+  if (animar) setTimeout(() => { const el = document.querySelector('.anuario-vivo'); if (el) contar(el, false); }, 0);
+
   const nombre = `Anuario - Escapadas ${ano}`;
+  const clase = `revista-hoja${ancha ? ' ancha' : ''}`;
   if (hecho?.url) {
-    html += `<div class="revista-hoja"><img src="${hecho.url}" alt="${esc(textoAnuario(r))}"></div>
+    html += `<div class="${clase} ${abrirse ? 'abrirse' : ''}"><img src="${hecho.url}" alt="${esc(textoAnuario(r))}"></div>
       <div class="acciones" style="justify-content:center">
         <a class="boton principal" href="${hecho.url}" download="${esc(nombre)}.png">⬇️ Descargar la imagen</a>
         <button data-accion="anuarioPdf" data-ano="${ano}">📄 Guardar en PDF</button>
         ${navigator.canShare ? `<button data-accion="anuarioCompartir" data-ano="${ano}">📤 Compartir</button>` : ''}
       </div>`;
   } else if (hecho?.error && hecho.firma === firma) {
-    html += '<div class="revista-hoja esperando"><div class="cargando">No se ha podido crear el anuario.</div></div>';
+    html += `<div class="${clase} esperando"><div class="cargando">No se ha podido crear el anuario.</div></div>`;
   } else {
-    html += '<div class="revista-hoja esperando"><div class="cargando">Maquetando el anuario…</div></div>';
+    html += `<div class="${clase} esperando"><div class="cargando">${buscandoFotos ? 'Buscando las fotos de los destinos…' : 'Maquetando el anuario…'}</div></div>`;
   }
   html += '<p class="nota" style="text-align:center">Cuenta las escapadas ya vividas que empezaron ese año y, aparte, los planes de un día. Se crea en este navegador y no se sube a ningún sitio. Para el PDF, elegid «Guardar como PDF» en la ventana de imprimir.</p>';
   return html;
@@ -518,11 +592,21 @@ export const acciones = {
     repintar();
   },
   anuarioPdf(el) {
-    const a = anuarios.get(Number(el.dataset.ano));
-    if (a?.url) imprimirImagen(a.url, `Anuario - Escapadas ${el.dataset.ano}`);
+    const a = anuarios.get(`${el.dataset.ano}|${formatoActual()}`);
+    if (a?.url) imprimirImagen(a.url, `Anuario - Escapadas ${el.dataset.ano}`, a.formato === 'pantalla');
+  },
+  formatoAnuario(el) {
+    // El mismo que la revista: así los dos salen igual.
+    try { localStorage.setItem('escapadas_formato_revista', el.dataset.formato); } catch { /* sin almacenamiento */ }
+    repintar();
+  },
+  verPaseAno(el) {
+    const ano = Number(el.dataset.ano);
+    const a = anuarios.get(`${ano}|${formatoActual()}`);
+    abrirPaseAno(resumenCompleto(ano, visibles()), a?.url || '');
   },
   anuarioCompartir(el) {
-    const a = anuarios.get(Number(el.dataset.ano));
+    const a = anuarios.get(`${el.dataset.ano}|${formatoActual()}`);
     if (a?.blob) compartirImagen(a.blob, `Anuario - Escapadas ${el.dataset.ano}`, `Vuestro ${el.dataset.ano} en escapadas`);
   }
 };
