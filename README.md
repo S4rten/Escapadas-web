@@ -54,6 +54,11 @@ Todo lo que movéis o creáis se guarda en la nube y sale igual en los iPhones.
   - con hora, es un evento de 2 h con aviso 1 h antes;
   - sin hora, es un evento de todo el día.
 - Los datos están en la colección `planes`, la misma que usa el iPhone.
+- **En el calendario** de la web también salen:
+  - como barra de un día con su emoji y su hora; los pasados, atenuados;
+  - en la lista de «Este mes».
+  
+  Al pulsarlos se abren. En el lateral está el botón «＋ Nuevo plan de un día».
 
 ### La revista en pantalla grande (solo web)
 

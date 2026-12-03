@@ -794,6 +794,12 @@ body[data-arrastrando] .bloque.arrastrado { pointer-events: auto; }
 .cal-barra.sigue-der { margin-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .cal-barra.pasada { opacity: .55; }
 body[data-arrastrando] .cal-barra { pointer-events: none; }
+/* Planes de un día en el calendario: barra clara de un día, con borde de color. */
+.cal-barra.cal-plan {
+  background: color-mix(in srgb, var(--acento) 16%, var(--tarjeta));
+  color: var(--texto);
+  box-shadow: inset 3px 0 0 var(--acento);
+}
 .cal-aviso-seleccion { min-height: 22px; font-weight: 600; color: var(--acento-oscuro); margin: 10px 4px 0; }
 .cal-lateral { position: sticky; top: calc(var(--alto-barra) + 20px); }
 .cal-lateral .punto-color { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex-shrink: 0; }

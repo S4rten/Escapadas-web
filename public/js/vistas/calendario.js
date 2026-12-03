@@ -12,9 +12,17 @@
 import { nube } from '../nube.js';
 import { sesion } from '../sesion.js';
 import { esc, inicioDelDia, sumarDias, diasEntre, fechaMedia } from '../util.js';
-import { sorpresaOculta, yaVivida, totalDias, anosQueSeCumplen } from '../modelos.js';
+import { sorpresaOculta, yaVivida, totalDias, anosQueSeCumplen, textoCuandoPlan } from '../modelos.js';
 import { abrirFormularioEscapada } from './comunes.js';
 import { colorViaje, estadoViaje } from './revista.js';
+
+// Los planes de un día (teatro, cine, cena…) también salen: una barra de un día con su
+// emoji y su hora. Tocarla abre el plan (planes.js).
+const planesEntre = (desde, hasta) => (nube.datos.planes || [])
+  .filter((p) => p.fecha instanceof Date && inicioDelDia(p.fecha) >= desde && inicioDelDia(p.fecha) <= hasta)
+  .sort((a, b) => a.fecha - b.fecha);
+const planPasado = (p) => new Date() >= sumarDias(inicioDelDia(p.fecha), 1);
+const horaPlan = (p) => (p.conHora ? `${dos(p.fecha.getHours())}:${dos(p.fecha.getMinutes())} ` : '');
 
 const DIAS_SEMANA = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const dos = (n) => String(n).padStart(2, '0');
@@ -62,6 +70,7 @@ export function pintar(parametro) {
   const escapadas = nube.datos.escapadas.filter((e) =>
     inicioDelDia(e.fechaFin) >= inicioRejilla && inicioDelDia(e.fechaInicio) <= finRejilla);
   const especiales = fechasEnRango(inicioRejilla, finRejilla);
+  const planes = planesEntre(inicioRejilla, finRejilla);
 
   let rejilla = '';
   for (let s = 0; s < semanas; s++) {
@@ -77,6 +86,10 @@ export function pintar(parametro) {
         const hasta = fin > finSemana ? finSemana : fin;
         return { e, col: diasEntre(inicioSemana, desde) + 1, largo: diasEntre(desde, hasta) + 1, sigueIzq: ini < inicioSemana, sigueDer: fin > finSemana };
       })
+      // Los planes de un día de esta semana: tramos de un solo día.
+      .concat(planes
+        .filter((p) => inicioDelDia(p.fecha) >= inicioSemana && inicioDelDia(p.fecha) <= finSemana)
+        .map((p) => ({ p, col: diasEntre(inicioSemana, p.fecha) + 1, largo: 1 })))
       .sort((a, b) => a.col - b.col || b.largo - a.largo);
     const finales = [];
     for (const t of tramos) {
@@ -105,6 +118,12 @@ export function pintar(parametro) {
       </div>`;
     }
     const barras = tramos.map((t) => {
+      if (t.p) {
+        const p = t.p;
+        return `<a class="cal-barra cal-plan ${planPasado(p) ? 'pasada' : ''}" href="#" data-accion="abrirPlan" data-id="${esc(p.id)}"
+          style="grid-column:${t.col} / span 1;grid-row:${t.carril + 2}"
+          title="${esc(`${p.titulo} · ${textoCuandoPlan(p)}${p.lugar ? ` · ${p.lugar}` : ''}`)}">${esc(`${p.emoji || '🎭'} ${horaPlan(p)}${p.titulo}`)}</a>`;
+      }
       const oculta = sorpresaOculta(t.e, sesion.miId);
       const texto = oculta ? '🎁 Sorpresa' : `${t.e.icono} ${t.e.titulo}`;
       return `<a class="cal-barra ${t.sigueIzq ? 'sigue-izq' : ''} ${t.sigueDer ? 'sigue-der' : ''} ${yaVivida(t.e) ? 'pasada' : ''}"
@@ -137,7 +156,7 @@ export function pintar(parametro) {
           ${rejilla}
         </div>
         <div class="cal-aviso-seleccion" id="cal-seleccion"></div>
-        <p class="nota">✋ Arrastrad con el ratón sobre los días (o tocad uno) para crear una escapada con esas fechas. Tocad una barra para abrir su escapada.</p>
+        <p class="nota">✋ Arrastrad con el ratón sobre los días (o tocad uno) para crear una escapada con esas fechas. Tocad una barra para abrir su escapada o su plan de un día.</p>
       </div>
       ${lateral(ano, mes, primero, ultimo)}
     </div>`;
@@ -150,11 +169,13 @@ function lateral(ano, mes, primero, ultimo) {
     .filter((e) => inicioDelDia(e.fechaFin) >= primero && inicioDelDia(e.fechaInicio) <= ultimo)
     .sort((a, b) => a.fechaInicio - b.fechaInicio);
   const especiales = fechasEnRango(primero, ultimo).sort((a, b) => a.dia - b.dia);
+  const planes = planesEntre(primero, ultimo);
   let html = '<aside class="cal-lateral">';
   html += '<button class="principal ancho" data-accion="nuevaEscapada">＋ Nueva escapada</button>';
+  html += '<button class="ancho" style="margin-top:8px" data-accion="nuevoPlan">＋ Nuevo plan de un día</button>';
   html += `<div class="titulo-lateral" style="font:700 12px/1.3 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--secundario);margin:22px 4px 8px">Este mes</div>`;
   html += '<div class="lista">';
-  if (!delMes.length && !especiales.length) html += '<div class="fila vacia">Nada apuntado este mes.</div>';
+  if (!delMes.length && !especiales.length && !planes.length) html += '<div class="fila vacia">Nada apuntado este mes.</div>';
   html += delMes.map((e) => {
     const oculta = sorpresaOculta(e, sesion.miId);
     const n = totalDias(e);
@@ -166,6 +187,15 @@ function lateral(ano, mes, primero, ultimo) {
       </div>
     </a>`;
   }).join('');
+  // Los planes de un día del mes.
+  html += planes.map((p) => `
+    <div class="fila pulsable ${planPasado(p) ? 'planes-pasados' : ''}" data-accion="abrirPlan" data-enter="abrirPlan" data-id="${esc(p.id)}" role="button" tabindex="0">
+      <div class="icono">${esc(p.emoji || '🎭')}</div>
+      <div class="cuerpo">
+        <div class="titulo" style="font-weight:600">${esc(p.titulo)}</div>
+        <div class="sub">${esc(textoCuandoPlan(p))}${p.lugar ? ` · ${esc(p.lugar)}` : ''} · Plan de un día</div>
+      </div>
+    </div>`).join('');
   html += especiales.map((x) => {
     const anos = anosQueSeCumplen(x.f, x.dia) || x.anos;
     return `<div class="fila"><div class="icono">${esc(x.f.emoji)}</div><div class="cuerpo">
