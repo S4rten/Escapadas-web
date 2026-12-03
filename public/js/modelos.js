@@ -214,7 +214,10 @@ export function describir(coleccion, v, dineroTxt) {
     case 'deseos': return ['⭐️', `añadió a la wishlist: ${v.titulo}`, ''];
     case 'opciones': return ['⚖️', `propuso una opción: ${v.titulo}${v.precio > 0 ? ` (${dineroTxt(v.precio)})` : ''}`, v.escapadaId];
     case 'huchas': return ['🐷', `creó la hucha ${v.emoji} ${v.titulo}`, ''];
-    case 'planes': return [v.emoji || '🎭', `apuntó un plan: ${v.titulo} (${textoCuandoPlan(v)})`, ''];
+    case 'planes':
+      // Una sorpresa no destapa nada en la actividad reciente: solo el día.
+      if (v.esSorpresa) return ['🎁', `apuntó un plan sorpresa (${textoCuandoPlan(v)})`, ''];
+      return [v.emoji || '🎭', `apuntó un plan: ${v.titulo} (${textoCuandoPlan(v)})`, ''];
     case 'aportaciones':
       return v.importe >= 0
         ? ['🐷', `metió ${dineroTxt(v.importe)} en la hucha`, '']

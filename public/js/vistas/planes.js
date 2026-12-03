@@ -13,7 +13,7 @@ import { nube, guardar, cambiar, borrar } from '../nube.js';
 import { sesion } from '../sesion.js';
 import { esc, recortado, inicioDelDia, sumarDias, diasEntre, nuevoId, urlMapa, aInputHora } from '../util.js';
 import { textoCuandoPlan } from '../modelos.js';
-import { abrirFormulario, aviso, confirmar } from '../ui.js';
+import { abrirFormulario, aviso, confirmar, borrarConDeshacer } from '../ui.js';
 import { urlFoto, paginaFoto } from '../fotos.js';
 import { cargarTiempo, prevision, emojiTiempo, descripcionTiempo } from '../tiempo.js';
 import { buscarDirecciones } from '../cerca.js';
@@ -37,7 +37,89 @@ function cuentaAtras(p) {
   return `En ${dias} días`;
 }
 
-const planes = () => (nube.datos.planes || []).filter((p) => p.fecha instanceof Date);
+// ----- Planes sorpresa (como PlanSuelto.tapado del iPhone) ---------------------------------
+// Quien no lo creó ve una copia TAPADA hasta `horasRevelarAntes` horas antes del plan
+// (antes de la hora; sin hora, antes del principio del día): «Plan sorpresa», 🎁, sin
+// sitio, sin coordenadas, sin foto y, en las notas, solo la pista. La fecha y la hora sí
+// se ven. Todo lo que pinta planes pasa por `planes()` / `vistaPlan()`, así que nada
+// enseña el plan real. La copia tapada nunca se guarda (no se puede abrir el formulario).
+
+/** Las opciones de «Se desvela» (en horas), las mismas que en el iPhone. */
+export const HORAS_REVELAR = [1, 2, 3, 6, 12, 24, 48];
+const horasRevelar = (p) => {
+  const h = Number(p.horasRevelarAntes);
+  return Number.isFinite(h) && h > 0 ? h : 3;
+};
+
+/** Cuándo se destapa: (con hora: la hora; sin hora: el principio del día) − horasRevelarAntes. */
+export const momentoRevelacion = (p) =>
+  new Date((p.conHora ? p.fecha : inicioDelDia(p.fecha)).getTime() - horasRevelar(p) * 3600000);
+
+/** ¿Este plan es una sorpresa que yo (miId) aún no puedo ver? */
+export function planOculto(p, miId = sesion.miId) {
+  return p.esSorpresa === true && !!p.creadoPorId && p.creadoPorId !== miId
+    && p.fecha instanceof Date && new Date() < momentoRevelacion(p);
+}
+
+/** «Se desvela el sáb 14 dic a las 17:30». */
+export function textoDesvela(p) {
+  const m = momentoRevelacion(p);
+  const partes = Object.fromEntries(new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })
+    .formatToParts(m).map((x) => [x.type, x.value.replace('.', '')]));
+  const ano = m.getFullYear() !== new Date().getFullYear() ? ` ${m.getFullYear()}` : '';
+  return `Se desvela el ${partes.weekday} ${partes.day} ${partes.month}${ano} a las ${dos(m.getHours())}:${dos(m.getMinutes())}`;
+}
+
+/** La copia tapada: solo lo que se puede ver (nada de sitio, dirección, coordenadas ni notas). */
+function tapar(p) {
+  const pista = recortado(p.pistaSorpresa) || '';
+  return {
+    id: p.id,
+    fecha: p.fecha,
+    conHora: !!p.conHora,
+    creadoPorId: p.creadoPorId,
+    creadoEn: p.creadoEn,
+    esSorpresa: true,
+    horasRevelarAntes: horasRevelar(p),
+    pistaSorpresa: pista,
+    titulo: 'Plan sorpresa',
+    emoji: '🎁',
+    lugar: '',
+    notas: pista ? `💡 Pista: ${pista}` : '',
+    tapado: true,
+    textoDesvela: textoDesvela(p)
+  };
+}
+
+/** El plan tal como lo puedo ver yo (el real, o la copia tapada). */
+export const vistaPlan = (p) => (planOculto(p) ? tapar(p) : p);
+
+// Se destapa solo: un temporizador hasta la próxima sorpresa que toca enseñar, y al
+// volver a la pestaña (el ordenador pudo estar dormido) se repinta si ya pasó la hora.
+let temporizadorDesvelo = null;
+let proximoDesvelo = Infinity;
+function programarDesvelo(lista) {
+  let proximo = Infinity;
+  for (const p of lista) if (planOculto(p)) proximo = Math.min(proximo, momentoRevelacion(p).getTime());
+  if (proximo === proximoDesvelo) return;
+  clearTimeout(temporizadorDesvelo);
+  proximoDesvelo = proximo;
+  if (proximo === Infinity) return;
+  const espera = Math.min(Math.max(proximo - Date.now() + 500, 0), 2147483647);
+  temporizadorDesvelo = setTimeout(() => { proximoDesvelo = Infinity; repintar(); }, espera);
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && proximoDesvelo !== Infinity && Date.now() >= proximoDesvelo) {
+    proximoDesvelo = Infinity;
+    repintar();
+  }
+});
+
+const planes = () => {
+  const reales = (nube.datos.planes || []).filter((p) => p.fecha instanceof Date);
+  programarDesvelo(reales);
+  return reales.map(vistaPlan);
+};
 export const planesProximos = () => planes().filter((p) => !yaPasado(p)).sort((a, b) => a.fecha - b.fecha);
 const planesPasados = () => planes().filter(yaPasado).sort((a, b) => b.fecha - a.fecha);
 
@@ -162,6 +244,8 @@ export function fotoPlan(p) {
 
 /** <img> de la foto del plan (si no carga, se quita y queda el degradado). */
 function htmlFotoPlan(p, tamano) {
+  // Sorpresa tapada: sin foto (daría pistas), solo el 🎁 en el centro.
+  if (p.tapado) return `<div class="foto-sorpresa ${tamano === 'portada' ? 'grande' : ''}" aria-hidden="true">🎁</div>`;
   const archivo = fotoPlan(p);
   const anchos = tamano === 'portada' ? [1280, 1920] : [500, 960];
   const tamanos = tamano === 'portada' ? '100vw' : '(max-width: 720px) 100vw, 420px';
@@ -300,15 +384,16 @@ export function portadaPlan(p) {
       ${htmlFotoPlan(p, 'portada')}
       <div class="dentro">
         <div>
-          <div class="kicker">Próximo plan</div>
+          <div class="kicker">${p.tapado ? 'Próximo plan · sorpresa' : 'Próximo plan'}</div>
           <div class="titular">${esc(p.titulo)}</div>
           <div class="entradilla">${esc(subtitulo(p))}</div>
+          ${p.tapado ? `<div class="entradilla desvela-sorpresa">${esc(p.textoDesvela)}${p.pistaSorpresa ? ` · 💡 ${esc(p.pistaSorpresa)}` : ''}</div>` : ''}
           <div class="cuenta" data-cuenta-plan="${objetivo(p).getTime()}" role="timer" aria-live="off" aria-label="${esc(textoCuenta(objetivo(p)))}">${htmlCuenta(objetivo(p))}</div>
           ${htmlTiempoPlan(p)}
           <div class="pildoras"><button class="pildora principal" data-accion="abrirPlan" data-id="${esc(p.id)}">Abrir el plan ›</button></div>
         </div>
       </div>
-      <a class="credito" href="${esc(paginaFoto(fotoPlan(p)))}" target="_blank" rel="noopener noreferrer" title="Autor y licencia de la foto">Foto: Wikimedia Commons</a>
+      ${p.tapado ? '' : `<a class="credito" href="${esc(paginaFoto(fotoPlan(p)))}" target="_blank" rel="noopener noreferrer" title="Autor y licencia de la foto">Foto: Wikimedia Commons</a>`}
     </section>`;
 }
 
@@ -325,6 +410,7 @@ function etiquetaPlan(p) {
   t += `, ${dia}`;
   if (p.conHora) t += `, a las ${dos(p.fecha.getHours())}:${dos(p.fecha.getMinutes())}`;
   t += '.';
+  if (p.tapado) t += ` ${p.textoDesvela}.${p.pistaSorpresa ? ` Pista: ${p.pistaSorpresa}.` : ''}`;
   if (!yaPasado(p)) {
     const d = diasEntre(new Date(), p.fecha);
     t += d <= 0 ? ' Es hoy.' : d === 1 ? ' Es mañana.' : ` Faltan ${d} días.`;
@@ -345,14 +431,15 @@ export function tarjetaPlan(p) {
       <div class="tv-cuerpo">
         <div class="kicker" style="color:${colorPlan(p)}">${esc(textoCuandoPlan(p))}</div>
         <div class="tv-titulo">${esc(p.emoji || '🎭')} ${esc(p.titulo)}</div>
-        <div class="tv-sub">${esc(recortado(p.lugar) || 'Plan de un día')}</div>
+        <div class="tv-sub">${esc(p.tapado ? p.textoDesvela : (recortado(p.lugar) || 'Plan de un día'))}</div>
       </div>
     </a>`;
 }
 
 export function fila(p) {
   const cuenta = cuentaAtras(p);
-  const sub = recortado(p.lugar) ? `${textoCuandoPlan(p)} · ${p.lugar}` : textoCuandoPlan(p);
+  const sub = p.tapado ? `${textoCuandoPlan(p)} · ${p.textoDesvela}`
+    : recortado(p.lugar) ? `${textoCuandoPlan(p)} · ${p.lugar}` : textoCuandoPlan(p);
   return `
     <div class="fila pulsable fila-plan" data-accion="abrirPlan" data-enter="abrirPlan" data-id="${esc(p.id)}" role="button" tabindex="0" aria-label="${esc(etiquetaPlan(p))}">
       <div class="emoji-plan">${esc(p.emoji || '🎭')}</div>
@@ -460,11 +547,16 @@ export function abrirFormularioPlan(existente = null) {
     conHora: !!v.conHora,
     fecha: unir(v.dia, v.conHora ? (v.hora || '20:00') : ''),
     lugar: v.lugar || '',
-    notas: v.notas || ''
+    notas: v.notas || '',
+    esSorpresa: !!v.esSorpresa,
+    horasRevelarAntes: HORAS_REVELAR.includes(Number(v.horasRevelarAntes)) ? Number(v.horasRevelarAntes) : 3,
+    pistaSorpresa: v.esSorpresa ? (v.pistaSorpresa || '') : ''
   });
   // Guarda el plan (nuevo o cambiado) y devuelve cómo ha quedado.
   const guardarPlan = (v) => {
     const campos = construir(v);
+    // Una sorpresa necesita saber quién la creó (para que el otro la vea tapada).
+    if (campos.esSorpresa && existente && !existente.creadoPorId) campos.creadoPorId = sesion.miId;
     if (existente) {
       cambiar('planes', existente.id, campos);
       return { ...existente, ...campos };
@@ -489,7 +581,18 @@ export function abrirFormularioPlan(existente = null) {
       { id: 'conHora', etiqueta: 'A una hora concreta', tipo: 'check', valor: p.conHora },
       { id: 'hora', etiqueta: 'Hora', tipo: 'hora', valor: existente ? aInputHora(p.fecha) : '20:00', si: (v) => v.conHora },
       { id: 'lugar', etiqueta: 'Sitio (opcional)', tipo: 'texto', valor: p.lugar },
-      { id: 'notas', etiqueta: 'Notas', tipo: 'area', valor: p.notas, placeholder: 'Entradas, con quién quedáis…' }
+      { id: 'notas', etiqueta: 'Notas', tipo: 'area', valor: p.notas, placeholder: 'Entradas, con quién quedáis…' },
+      // Sorpresa (como en el iPhone).
+      {
+        id: 'esSorpresa', etiqueta: '🎁 Es una sorpresa', tipo: 'check', valor: !!p.esSorpresa,
+        ayuda: 'Tu pareja verá «Plan sorpresa» con el día y la hora, pero no qué es ni dónde, hasta el momento que elijas. Si pones una pista, también la verá.'
+      },
+      {
+        id: 'horasRevelarAntes', etiqueta: 'Se desvela', tipo: 'select', si: (v) => v.esSorpresa,
+        valor: String(HORAS_REVELAR.includes(Number(p.horasRevelarAntes)) ? Number(p.horasRevelarAntes) : 3),
+        opciones: HORAS_REVELAR.map((h) => [String(h), h === 24 ? '1 día antes' : h === 48 ? '2 días antes' : `${h} h antes`])
+      },
+      { id: 'pistaSorpresa', etiqueta: 'Pista (opcional)', tipo: 'texto', valor: p.pistaSorpresa || '', placeholder: 'Ponte zapatos cómodos…', si: (v) => v.esSorpresa }
     ],
     alGuardar(v) {
       const error = validar(v);
@@ -501,7 +604,7 @@ export function abrirFormularioPlan(existente = null) {
       // La web no puede quitarlo del calendario: se avisa si se descargó desde aquí.
       const extra = yaEnCalendario(existente.id) ? ' Si lo añadisteis a vuestro calendario, borradlo también allí.' : '';
       if (!confirmar(`¿Borrar este plan?\n\nSe borra para los dos.${extra}`)) return false;
-      borrar('planes', existente.id);
+      borrarConDeshacer('planes', existente.id, 'Plan borrado');
       try { localStorage.removeItem(claveIcs(existente.id)); } catch { /* nada */ }
       return true;
     } : null,
@@ -517,7 +620,10 @@ export function abrirFormularioPlan(existente = null) {
     conHora: !!m.querySelector('#f-conHora')?.checked,
     hora: m.querySelector('#f-hora')?.value,
     lugar: recortado(m.querySelector('#f-lugar')?.value),
-    notas: recortado(m.querySelector('#f-notas')?.value)
+    notas: recortado(m.querySelector('#f-notas')?.value),
+    esSorpresa: !!m.querySelector('#f-esSorpresa')?.checked,
+    horasRevelarAntes: m.querySelector('#f-horasRevelarAntes')?.value,
+    pistaSorpresa: recortado(m.querySelector('#f-pistaSorpresa')?.value)
   });
 
   const campoLugar = m.querySelector('[data-campo="lugar"]');
@@ -567,13 +673,30 @@ export function abrirFormularioPlan(existente = null) {
   });
 }
 
+/** «🎁 Plan sorpresa»: cuándo es, cuándo se desvela y la pista (sin nada que editar). */
+function verSorpresa(p) {
+  const m = document.getElementById('modal');
+  m.innerHTML = `
+    <form method="dialog">
+      <div class="cabeza"><h3>🎁 Plan sorpresa</h3></div>
+      <div class="contenido">
+        <p class="nota">Es el ${esc(textoCuandoPlan(p))}. ${esc(p.textoDesvela)}.</p>
+        ${p.pistaSorpresa ? `<p class="nota">💡 Pista: ${esc(p.pistaSorpresa)}</p>` : '<p class="nota">No hay pista: tocará esperar.</p>'}
+        <button type="submit" class="ancho">Vale</button>
+      </div>
+    </form>`;
+  m.showModal();
+}
+
 // ----- Acciones ------------------------------------------------------------------------------
 
 export const acciones = {
   nuevoPlan() { abrirFormularioPlan(null); },
   abrirPlan(el) {
     const p = planes().find((x) => x.id === el.dataset.id);
-    if (p) abrirFormularioPlan(p);
+    // Tapada: NO se abre el formulario (guardar la copia tapada machacaría el plan real).
+    if (p?.tapado) verSorpresa(p);
+    else if (p) abrirFormularioPlan(p);
   },
   verPlanesPasados() {
     verPasados = !verPasados;

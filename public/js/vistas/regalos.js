@@ -8,7 +8,7 @@ import { nube, regalosDe, guardar, cambiar, borrar, nombreDe, anotarNovedad } fr
 import { sesion } from '../sesion.js';
 import { esc, dinero } from '../util.js';
 import { nuevoRegalo, pendienteDeCobro, personasDeRegalos, textoPersonas, normalizarTexto, yaVivida } from '../modelos.js';
-import { abrirFormulario, confirmar, elegir } from '../ui.js';
+import { abrirFormulario, confirmar, elegir, borrarConDeshacer } from '../ui.js';
 import { sugerenciasRegalos, lugarRegalos } from '../regalosTipicos.js';
 import { guiaDe } from '../wikivoyage.js';
 
@@ -170,7 +170,7 @@ function abrirRegalo(r, nuevo) {
     },
     alBorrar: nuevo ? null : () => {
       if (!confirmar('¿Borrar este regalo?')) return false;
-      borrar('regalos', r.id);
+      borrarConDeshacer('regalos', r.id, 'Regalo borrado');
     },
     textoBorrar: 'Borrar'
   });

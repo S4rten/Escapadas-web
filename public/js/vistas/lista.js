@@ -7,7 +7,7 @@ import { nube, ideasDe, checklistDe, guardar, cambiar, borrar, votar, nombreDe, 
 import { sesion } from '../sesion.js';
 import { esc, recortado, enlaceSeguro } from '../util.js';
 import { nuevaIdea, nuevoItemChecklist, puntuacion } from '../modelos.js';
-import { abrirFormulario, confirmar } from '../ui.js';
+import { abrirFormulario, confirmar, borrarConDeshacer } from '../ui.js';
 import { vacio } from './comunes.js';
 import { pasarAlPlan } from './plan.js';
 import * as regalos from './regalos.js';
@@ -132,7 +132,7 @@ export const acciones = {
       },
       alBorrar() {
         if (!confirmar(`¿Borrar la idea «${i.texto}»?`)) return false;
-        borrar('ideas', i.id);
+        borrarConDeshacer('ideas', i.id, 'Idea borrada');
       },
       textoBorrar: 'Borrar idea'
     });
@@ -177,7 +177,7 @@ export const acciones = {
         cambiar('checklist', c.id, v);
       },
       alBorrar() {
-        borrar('checklist', c.id);
+        borrarConDeshacer('checklist', c.id, 'Borrado de la lista');
       },
       textoBorrar: 'Borrar de la lista'
     });

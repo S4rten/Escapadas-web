@@ -14,7 +14,7 @@ import {
   CATEGORIAS_DESEO, categoriaDeseo, nuevoDeseo, puntuacion, textoUbicacionDeseo,
   sorpresaOculta, yaVivida, distanciaKm, normalizarTexto
 } from '../modelos.js';
-import { abrirFormulario, confirmar, aviso } from '../ui.js';
+import { abrirFormulario, confirmar, aviso, borrarConDeshacer } from '../ui.js';
 import { abrirFormularioEscapada, htmlVotos } from './comunes.js';
 
 const estado = {
@@ -228,7 +228,7 @@ function abrirDeseo(existente) {
     },
     alBorrar: existente ? () => {
       if (!confirmar(`¿Borrar «${d.titulo}» de la wishlist?`)) return false;
-      borrar('deseos', d.id);
+      borrarConDeshacer('deseos', d.id, 'Deseo borrado');
     } : null,
     textoBorrar: 'Borrar deseo'
   });
@@ -258,7 +258,7 @@ export const acciones = {
   },
   borrarDeseo(el) {
     const d = deseo(el.dataset.id);
-    if (d && confirmar(`¿Borrar «${d.titulo}» de la wishlist?`)) borrar('deseos', d.id);
+    if (d && confirmar(`¿Borrar «${d.titulo}» de la wishlist?`)) borrarConDeshacer('deseos', d.id, 'Deseo borrado');
   },
   convertirDeseo(el) {
     const d = deseo(el.dataset.id);

@@ -1241,6 +1241,14 @@ a.pasaporte-tira:hover { border-color: var(--acento); }
 .fila-plan .titulo, .fila-plan .sub { white-space: normal; overflow-wrap: anywhere; }
 /* Tarjeta de un plan en «En el horizonte»: su foto, con el degradado de color debajo por si no carga. */
 .tv-foto.foto-plan { background: radial-gradient(120% 120% at 15% 10%, color-mix(in srgb, var(--color, #ff6b4a) 70%, #fff) 0%, var(--color, #ff6b4a) 50%, color-mix(in srgb, var(--color, #ff6b4a) 50%, #120f0c) 100%); }
+/* Plan sorpresa tapado: sin foto, solo el 🎁 en el centro sobre un degradado. */
+.foto-sorpresa {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font-size: 64px; line-height: 1;
+  background: radial-gradient(120% 120% at 15% 10%, #ffb199 0%, #ff6b4a 50%, #6b2a1c 100%);
+}
+.foto-sorpresa.grande { font-size: clamp(96px, 18vw, 180px); padding-bottom: 12%; }
+.portada .desvela-sorpresa { font-weight: 600; }
 
 /* ¡Sello conseguido! */
 .sello-conseguido { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; }

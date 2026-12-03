@@ -59,6 +59,7 @@ export const nube = {
   miembros: [],
   solicitudes: [],
   espacioCerrado: false,
+  cierreAutomatico: false,   // ya se cerró solo una vez (al estar los dos dentro)
   accesoDenegado: false,
   pendientes: false,         // hay cambios sin subir
   peticion: { tipo: 'ninguna' }, // ninguna | enviando | esperando(numero) | rechazada | admitida | error(mensaje)
@@ -233,18 +234,23 @@ export async function conectar(codigo, miId, miNombre) {
 
   registrarMiembro(miId, miNombre);
 
-  // El documento del propio espacio: el candado "cerrado".
-  escuchas.push(onSnapshot(base(codigo), (snap) => {
+  // El documento del propio espacio: el candado "cerrado" (y si ya se cerró solo).
+  escuchas.push(onSnapshot(base(codigo), { includeMetadataChanges: true }, (snap) => {
     nube.espacioCerrado = snap.data()?.cerrado === true;
+    nube.cierreAutomatico = snap.data()?.cierreAutomatico === true;
+    espacioDelServidor = !snap.metadata.fromCache;
+    revisarCierreAutomatico();
     cambiado();
   }, () => {}));
 
   for (const c of COLECCIONES) escuchar(c, codigo);
 
-  escuchas.push(onSnapshot(collection(db, 'parejas', codigo, 'miembros'), (snap) => {
+  escuchas.push(onSnapshot(collection(db, 'parejas', codigo, 'miembros'), { includeMetadataChanges: true }, (snap) => {
     nube.miembros = snap.docs
       .map((d) => ({ id: d.id, nombre: d.data().nombre || 'Sin nombre' }))
       .sort((a, b) => a.nombre.toLowerCase().localeCompare(b.nombre.toLowerCase()));
+    miembrosDelServidor = !snap.metadata.fromCache;
+    revisarCierreAutomatico();
     cambiado();
   }, () => {}));
 
@@ -288,6 +294,26 @@ function escuchar(coleccion, codigo) {
   escuchas.push(parar);
 }
 
+// ----- Cierre automático (como en el iPhone) ------------------------------------------
+// En cuanto estáis los dos dentro, el espacio se cierra solo a dispositivos nuevos, UNA
+// vez: queda `cierreAutomatico: true`, y si luego lo abrís a mano no se vuelve a cerrar.
+// Solo con datos del servidor (no de la caché), para no decidir con algo viejo.
+
+let espacioDelServidor = false;
+let miembrosDelServidor = false;
+let cerrandoSolo = false;
+
+function revisarCierreAutomatico() {
+  if (nube.modoPrueba || !nube.codigo || cerrandoSolo) return;
+  if (!espacioDelServidor || !miembrosDelServidor) return;
+  if (nube.espacioCerrado || nube.cierreAutomatico) return;
+  if (new Set(nube.miembros.map((m) => m.id)).size < 2) return;
+  cerrandoSolo = true;
+  setDoc(base(), { cerrado: true, cierreAutomatico: true }, { merge: true })
+    .then(() => anotarNovedad('🔒', 'cerró el espacio a iPhones nuevos: ya estáis los dos', ''))
+    .catch(() => { cerrandoSolo = false; });   // se vuelve a intentar con el siguiente cambio
+}
+
 export function desconectar() {
   for (const parar of escuchas) parar();
   escuchas = [];
@@ -297,6 +323,10 @@ export function desconectar() {
   nube.miembros = [];
   nube.solicitudes = [];
   nube.espacioCerrado = false;
+  nube.cierreAutomatico = false;
+  espacioDelServidor = false;
+  miembrosDelServidor = false;
+  cerrandoSolo = false;
   nube.accesoDenegado = false;
   nube.pendientes = false;
   nube.estado = 'desconectado';

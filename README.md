@@ -68,6 +68,15 @@ Todo lo que movéis o creáis se guarda en la nube y sale igual en los iPhones.
   - el tiempo usa esas coordenadas directamente, sin buscar el sitio por el nombre;
   - «🗺️ Ver en el mapa» y el `LOCATION` del `.ics` llevan «sitio, dirección», igual que el calendario del iPhone;
   - la web no tiene buscador de sitios: los planes creados aquí no llevan esos campos, y al editar se conservan (se guarda con merge).
+- **Planes sorpresa** (como en el iPhone): campos `esSorpresa`, `pistaSorpresa` y `horasRevelarAntes` (1, 2, 3, 6, 12, 24 o 48; por defecto 3), más `creadoPorId`.
+  - Se desvela en `(con hora: la hora; sin hora: el principio del día) − horasRevelarAntes`.
+  - Hasta entonces, quien NO lo creó ve una copia tapada: «🎁 Plan sorpresa», sin sitio, sin coordenadas, sin foto y sin notas (solo «💡 Pista: …»), con el día, la hora y «Se desvela el sáb 14 dic a las 17:30». En la portada pone «Próximo plan · sorpresa».
+  - Todo pasa por `vistaPlan()` (`planes.js`): Próximas, el calendario, el anuario y los planes pasados.
+  - Al tocar una tapada sale un aviso con la pista y NO el formulario, porque guardar la copia machacaría el plan. La copia (`tapado`) nunca se guarda.
+  - Se destapa sola: un temporizador hasta la próxima, y al volver a la pestaña.
+  - En el formulario hay «🎁 Es una sorpresa», «Se desvela» y «Pista (opcional)». Si el plan no tenía `creadoPorId`, se pone el vuestro.
+  - La novedad dice solo «apuntó un plan sorpresa (día)».
+- **Deshacer al borrar**: en planes, gastos, pagos, ideas, la lista, regalos, deseos, opciones, movimientos de la hucha, fechas especiales y planes de la escapada, después de confirmar sale abajo «… borrado · Deshacer» durante 6 s. Deshacer vuelve a crear el documento con el mismo id y los mismos datos (`borrarConDeshacer` en `ui.js`).
 - Los datos están en la colección `planes`, la misma que usa el iPhone.
 
 ### Anuario: aviso de fin de año y planes de un día
@@ -199,6 +208,11 @@ La web queda en **https://nuestras-escapadas.web.app**
   - `https://nuestras-escapadas.firebaseapp.com/*`
 - No hace falta tocar las reglas de Firestore: la web entra igual que un iPhone (inicio de sesión anónimo + registro en «accesos»).
 - Si el espacio está cerrado, la web pide permiso y en el iPhone sale «Un iPhone quiere entrar» con un número.
+- **Cierre automático** (como en el iPhone): en cuanto hay 2 miembros distintos y el espacio está abierto, la web o el iPhone lo cierran solos una vez.
+  - Se guarda `cerrado: true` y `cierreAutomatico: true` en `parejas/{codigo}`, y se anota la novedad 🔒.
+  - Solo se decide con datos del servidor, no de la caché.
+  - Si luego lo abrís a mano, `cierreAutomatico` sigue en true y no se vuelve a cerrar.
+  - Ajustes › Seguridad explica en qué caso estáis.
 
 ## Entrar por primera vez
 1. Abre la web, escribe tu nombre y el código del espacio (Ajustes › Código del espacio en el iPhone).

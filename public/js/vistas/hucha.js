@@ -11,7 +11,7 @@ import {
 import { sesion } from '../sesion.js';
 import { esc, dinero, fechaMedia, leerNumero, recortado, redondear2 } from '../util.js';
 import { EMOJIS_HUCHA, nuevaHucha, nuevaAportacion, resumenHucha } from '../modelos.js';
-import { abrirFormulario, confirmar, aviso } from '../ui.js';
+import { abrirFormulario, confirmar, aviso, borrarConDeshacer } from '../ui.js';
 import { abrirFormularioEscapada } from './comunes.js';
 
 const estado = { sacar: false };
@@ -211,7 +211,7 @@ export const acciones = {
     estado.sacar = false;
   },
   borrarAportacion(el) {
-    if (confirmar('¿Borrar este movimiento?')) borrar('aportaciones', el.dataset.id);
+    if (confirmar('¿Borrar este movimiento?')) borrarConDeshacer('aportaciones', el.dataset.id, 'Movimiento borrado');
   },
   cerrarHucha(el) {
     const h = nube.datos.huchas.find((x) => x.id === el.dataset.id);

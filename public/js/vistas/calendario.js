@@ -15,12 +15,14 @@ import { esc, inicioDelDia, sumarDias, diasEntre, fechaMedia } from '../util.js'
 import { sorpresaOculta, yaVivida, totalDias, anosQueSeCumplen, textoCuandoPlan } from '../modelos.js';
 import { abrirFormularioEscapada } from './comunes.js';
 import { colorViaje, estadoViaje } from './revista.js';
-import { ordenarLinea } from './planes.js';
+import { ordenarLinea, vistaPlan } from './planes.js';
 
 // Los planes de un día (teatro, cine, cena…) también salen: una barra de un día con su
 // emoji y su hora. Tocarla abre el plan (planes.js).
+// Los planes sorpresa que aún no tocan salen tapados («🎁 Plan sorpresa», sin sitio).
 const planesEntre = (desde, hasta) => (nube.datos.planes || [])
   .filter((p) => p.fecha instanceof Date && inicioDelDia(p.fecha) >= desde && inicioDelDia(p.fecha) <= hasta)
+  .map(vistaPlan)
   .sort((a, b) => a.fecha - b.fecha);
 const planPasado = (p) => new Date() >= sumarDias(inicioDelDia(p.fecha), 1);
 const horaPlan = (p) => (p.conHora ? `${dos(p.fecha.getHours())}:${dos(p.fecha.getMinutes())} ` : '');

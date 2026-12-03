@@ -7,7 +7,7 @@ import { nube, gastosDe, pagosDe, guardar, cambiar, borrar, nombreDe, nombreDePa
 import { sesion } from '../sesion.js';
 import { esc, dinero, fechaLarga, inicioDelDia, redondear2, combinando } from '../util.js';
 import { CATEGORIAS_GASTO, iconoCategoria, nuevoGasto, nuevoPago, resumenGastos, DIVISAS, diaDelViaje, haEmpezado } from '../modelos.js';
-import { abrirFormulario, confirmar } from '../ui.js';
+import { abrirFormulario, confirmar, borrarConDeshacer } from '../ui.js';
 import { divisas, actualizarDivisas, tasaAEuros } from '../divisas.js';
 import { vacio } from './comunes.js';
 
@@ -308,7 +308,7 @@ function abrirGasto(g, nuevo, e) {
     },
     alBorrar: nuevo ? null : () => {
       if (!confirmar(`¿Borrar el gasto «${g.concepto}»?`)) return false;
-      borrar('gastos', g.id);
+      borrarConDeshacer('gastos', g.id, 'Gasto borrado');
     },
     textoBorrar: 'Borrar gasto'
   });
@@ -364,6 +364,6 @@ export const acciones = {
   },
 
   borrarPago(el) {
-    if (confirmar('¿Borrar este pago?')) borrar('pagos', el.dataset.id);
+    if (confirmar('¿Borrar este pago?')) borrarConDeshacer('pagos', el.dataset.id, 'Pago borrado');
   }
 };

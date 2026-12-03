@@ -11,7 +11,7 @@ import {
   EMOJIS_FECHA, nuevaFechaEspecial, proximaOcurrencia, diasHastaFecha, anosQueSeCumplen,
   fechasEspecialesOrdenadas, sorpresaOculta
 } from '../modelos.js';
-import { confirmar } from '../ui.js';
+import { confirmar, borrarConDeshacer } from '../ui.js';
 import { abrirFormularioEscapada } from './comunes.js';
 
 /** Con cuántos días de antelación sale el aviso en Próximas. */
@@ -123,7 +123,7 @@ export const acciones = {
   },
   borrarFecha(el) {
     const f = nube.datos.fechasEspeciales.find((x) => x.id === el.dataset.id);
-    if (f && confirmar(`¿Borrar «${f.titulo}»?`)) borrar('fechasEspeciales', f.id);
+    if (f && confirmar(`¿Borrar «${f.titulo}»?`)) borrarConDeshacer('fechasEspeciales', f.id, 'Fecha borrada');
   },
   planearFecha(el) {
     const fecha = new Date(Number(el.dataset.fecha));

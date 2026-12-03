@@ -8,7 +8,7 @@ import { nube, opcionesDe, guardar, cambiar, borrar, elegirOpcion, nombreDe } fr
 import { sesion } from '../sesion.js';
 import { esc, dinero, enlaceSeguro, leerNumero, recortado } from '../util.js';
 import { TIPOS_OPCION, tipoOpcion, vaAReservas, nuevaOpcion, puntuacion } from '../modelos.js';
-import { abrirFormulario, confirmar } from '../ui.js';
+import { abrirFormulario, confirmar, borrarConDeshacer } from '../ui.js';
 import { htmlVotos } from './comunes.js';
 import { estaEnReservas, abrirReservaDesdeOpcion } from './reservas.js';
 import { pasarAlPlan } from './plan.js';
@@ -115,7 +115,7 @@ function abrirOpcion(o) {
     },
     alBorrar() {
       if (!confirmar(`¿Borrar la opción «${o.titulo}»?`)) return false;
-      borrar('opciones', o.id);
+      borrarConDeshacer('opciones', o.id, 'Opción borrada');
     },
     textoBorrar: 'Borrar opción'
   });

@@ -12,7 +12,7 @@ import {
 } from '../nube.js';
 import { esc, hora, fechaLarga, diaSemana, recortado, combinando, enlaceSeguro, urlMapa } from '../util.js';
 import { totalDias, fechaParaDia, diaDelViaje, nuevaActividad, tipoEntrada, nombreEntrada, normalizarTexto } from '../modelos.js';
-import { abrirFormulario, confirmar, elegir, aviso } from '../ui.js';
+import { abrirFormulario, confirmar, elegir, aviso, borrarConDeshacer } from '../ui.js';
 import { htmlMapa, urlRutaGoogle } from '../mapas.js';
 import { cargarFestivos, festivoDe, nombreFestivo, esRegional } from '../festivos.js';
 import { nombrePais } from './estadisticas.js';
@@ -334,7 +334,7 @@ function abrirPlan(a, e) {
     },
     alBorrar() {
       if (!confirmar(`¿Borrar «${a.nombreSitio}» del plan?`)) return false;
-      borrar('actividades', a.id);
+      borrarConDeshacer('actividades', a.id, 'Plan borrado');
     },
     textoBorrar: 'Borrar plan'
   });

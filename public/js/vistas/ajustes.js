@@ -106,7 +106,9 @@ export function pintar() {
     </div>
     <p class="nota">${nube.espacioCerrado
       ? '🔒 Cerrado: aunque alguien tenga el código, no podrá entrar. Un dispositivo nuevo puede pedir permiso: aquí y en Próximas sale su petición, con un número para comprobar que es vuestro.'
-      : '🔓 Abierto: cualquiera con el código puede unirse. Cerradlo cuando estéis dentro.'}</p>
+      : nube.cierreAutomatico
+        ? '🔓 Abierto: cualquiera con el código puede unirse. Ya se cerró solo una vez; ahora lo habéis abierto vosotros y no se volverá a cerrar solo.'
+        : '🔓 Abierto: cualquiera con el código puede unirse. Se cerrará solo en cuanto estéis los dos dentro.'}</p>
 
     <h2>Divisas</h2>
     <div class="lista">

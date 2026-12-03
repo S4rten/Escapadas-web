@@ -2,6 +2,7 @@
 // PIEZAS DE INTERFAZ: ventana de formularios, elegir entre opciones y avisos.
 // ============================================================================
 
+import { nube, borrar, guardar } from './nube.js';
 import { esc, aInputFecha, aInputHora, aInputFechaHora, desdeInputFecha, desdeInputFechaHora, leerNumero, recortado } from './util.js';
 
 const modal = () => document.getElementById('modal');
@@ -38,6 +39,18 @@ export function avisoConAccion(texto, textoBoton, accion) {
 }
 
 export const confirmar = (texto) => window.confirm(texto);
+
+/**
+ * Borra y deja 6 s un «Deshacer» abajo (como el iPhone): deshacer vuelve a crear el
+ * documento con el MISMO id y los mismos datos (sin anotar otra novedad).
+ */
+export function borrarConDeshacer(coleccion, id, texto) {
+  const copia = (nube.datos[coleccion] || []).find((x) => x.id === id);
+  borrar(coleccion, id);
+  if (!copia) return;
+  const guardada = { ...copia };
+  avisoConAccion(texto, 'Deshacer', () => guardar(coleccion, guardada, false));
+}
 
 // ----- Formulario en ventana ---------------------------------------------------------
 // campos: [{ id, etiqueta, tipo, valor, opciones: [[valor, texto]], ayuda, placeholder,
