@@ -46,9 +46,14 @@ Todo lo que movéis o creáis se guarda en la nube y sale igual en los iPhones.
 
 - **Teatro, cine, una cena…**: planes sueltos, sin escapada. Llevan qué es (con su emoji), el día, la hora si la hay, el sitio y unas notas. No tienen retos, listas, sellos ni revista.
 - El **＋ Añadir** de Próximas pregunta qué queréis crear: «Nueva escapada» o «Nuevo plan de un día».
-- En Próximas, debajo de las escapadas, está la sección **Planes de un día**.
-  - Los próximos van por fecha, con «Hoy», «Mañana» o «En N días».
-  - Los pasados van plegados en «Planes pasados (N)».
+- En Próximas, los planes van **mezclados con las escapadas por fecha** (como en el iPhone):
+  - los que van antes de la próxima escapada salen arriba del todo, encima de su portada;
+  - el resto va en «En el horizonte», junto a las escapadas, en orden de fecha;
+  - el mismo día, primero el plan y después la escapada;
+  - cada plan lleva «Hoy», «Mañana» o «En N días»;
+  - si solo hay planes, no sale el aviso de «sin escapadas»;
+  - los pasados van plegados al final, en «Planes pasados (N)».
+- En el «Este mes» del calendario también van mezclados por fecha.
 - Al pulsar un plan se abre para verlo, cambiarlo o borrarlo (borrar pide confirmación).
 - **📅 Añadir al calendario** guarda el plan y descarga un archivo `.ics`:
   - con hora, es un evento de 2 h con aviso 1 h antes;

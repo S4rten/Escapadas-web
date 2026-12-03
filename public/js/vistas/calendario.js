@@ -15,6 +15,7 @@ import { esc, inicioDelDia, sumarDias, diasEntre, fechaMedia } from '../util.js'
 import { sorpresaOculta, yaVivida, totalDias, anosQueSeCumplen, textoCuandoPlan } from '../modelos.js';
 import { abrirFormularioEscapada } from './comunes.js';
 import { colorViaje, estadoViaje } from './revista.js';
+import { ordenarLinea } from './planes.js';
 
 // Los planes de un día (teatro, cine, cena…) también salen: una barra de un día con su
 // emoji y su hora. Tocarla abre el plan (planes.js).
@@ -176,7 +177,18 @@ function lateral(ano, mes, primero, ultimo) {
   html += `<div class="titulo-lateral" style="font:700 12px/1.3 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--secundario);margin:22px 4px 8px">Este mes</div>`;
   html += '<div class="lista">';
   if (!delMes.length && !especiales.length && !planes.length) html += '<div class="fila vacia">Nada apuntado este mes.</div>';
-  html += delMes.map((e) => {
+  // Escapadas y planes de un día juntos, por fecha (el mismo día, primero el plan).
+  html += ordenarLinea(delMes, planes).map(({ escapada: e, plan: p }) => {
+    if (p) {
+      return `
+    <div class="fila pulsable ${planPasado(p) ? 'planes-pasados' : ''}" data-accion="abrirPlan" data-enter="abrirPlan" data-id="${esc(p.id)}" role="button" tabindex="0">
+      <div class="icono">${esc(p.emoji || '🎭')}</div>
+      <div class="cuerpo">
+        <div class="titulo" style="font-weight:600">${esc(p.titulo)}</div>
+        <div class="sub">${esc(textoCuandoPlan(p))}${p.lugar ? ` · ${esc(p.lugar)}` : ''} · Plan de un día</div>
+      </div>
+    </div>`;
+    }
     const oculta = sorpresaOculta(e, sesion.miId);
     const n = totalDias(e);
     return `<a class="fila pulsable" href="#/e/${encodeURIComponent(e.id)}/plan" style="color:inherit;text-decoration:none">
@@ -187,15 +199,6 @@ function lateral(ano, mes, primero, ultimo) {
       </div>
     </a>`;
   }).join('');
-  // Los planes de un día del mes.
-  html += planes.map((p) => `
-    <div class="fila pulsable ${planPasado(p) ? 'planes-pasados' : ''}" data-accion="abrirPlan" data-enter="abrirPlan" data-id="${esc(p.id)}" role="button" tabindex="0">
-      <div class="icono">${esc(p.emoji || '🎭')}</div>
-      <div class="cuerpo">
-        <div class="titulo" style="font-weight:600">${esc(p.titulo)}</div>
-        <div class="sub">${esc(textoCuandoPlan(p))}${p.lugar ? ` · ${esc(p.lugar)}` : ''} · Plan de un día</div>
-      </div>
-    </div>`).join('');
   html += especiales.map((x) => {
     const anos = anosQueSeCumplen(x.f, x.dia) || x.anos;
     return `<div class="fila"><div class="icono">${esc(x.f.emoji)}</div><div class="cuerpo">

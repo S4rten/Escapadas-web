@@ -4,7 +4,8 @@
 // (si la hay), dónde y una nota. No tienen retos, listas, sellos ni revista: no son
 // escapadas. Se pueden añadir al calendario (en la web, descargando un archivo .ics).
 // Colección de Firestore: parejas/{codigo}/planes/{id} (la misma que el iPhone).
-//  · En Próximas: la sección «Planes de un día», con los pasados plegados.
+//  · En Próximas: mezclados con las escapadas por fecha (ordenarLinea); los que van
+//    antes de la próxima escapada, arriba del todo; los pasados, plegados al final.
 //  · El «＋» de Próximas pregunta: nueva escapada o nuevo plan de un día.
 // ============================================================================
 
@@ -13,7 +14,6 @@ import { sesion } from '../sesion.js';
 import { esc, recortado, inicioDelDia, sumarDias, diasEntre, nuevoId, urlMapa, aInputHora } from '../util.js';
 import { textoCuandoPlan } from '../modelos.js';
 import { abrirFormulario, aviso, confirmar } from '../ui.js';
-import { cabeceraSeccion } from './revista.js';
 
 /** Emojis para elegir rápido (los mismos que en el iPhone). */
 export const EMOJIS_PLAN = ['🎭', '🎬', '🎵', '🍽️', '🍻', '⚽', '🎨', '🎉', '🏛️', '🧘', '🎳', '📍'];
@@ -37,9 +37,28 @@ const planes = () => (nube.datos.planes || []).filter((p) => p.fecha instanceof 
 export const planesProximos = () => planes().filter((p) => !yaPasado(p)).sort((a, b) => a.fecha - b.fecha);
 const planesPasados = () => planes().filter(yaPasado).sort((a, b) => b.fecha - a.fecha);
 
+/**
+ * Escapadas y planes juntos en una sola línea, por fecha (como ElementoProximo.ordenar
+ * del iPhone): por día; el mismo día, primero el plan; y después por hora.
+ * Cada elemento es { escapada } o { plan }.
+ */
+export function ordenarLinea(escapadas, planesLista = planesProximos()) {
+  const todos = [
+    ...escapadas.map((e) => ({ escapada: e, fecha: e.fechaInicio })),
+    ...planesLista.map((p) => ({ plan: p, fecha: p.fecha }))
+  ];
+  return todos.sort((a, b) => {
+    const da = inicioDelDia(a.fecha).getTime();
+    const db = inicioDelDia(b.fecha).getTime();
+    if (da !== db) return da - db;
+    if (!!a.plan !== !!b.plan) return a.plan ? -1 : 1;
+    return a.fecha - b.fecha;
+  });
+}
+
 // ----- En Próximas -----------------------------------------------------------------------------
 
-function fila(p) {
+export function fila(p) {
   const cuenta = cuentaAtras(p);
   const sub = recortado(p.lugar) ? `${textoCuandoPlan(p)} · ${p.lugar}` : textoCuandoPlan(p);
   return `
@@ -50,19 +69,12 @@ function fila(p) {
     </div>`;
 }
 
-/** La sección «Planes de un día» (vacía si no hay ninguno). */
-export function htmlSeccion() {
-  const proximos = planesProximos();
+/** Los planes ya pasados, plegados al final de Próximas (vacío si no hay ninguno). */
+export function htmlPasados() {
   const pasados = planesPasados();
-  if (!proximos.length && !pasados.length) return '';
-  let html = cabeceraSeccion('Sin maleta', 'Planes de un día', '<button data-accion="nuevoPlan">＋ Nuevo plan</button>');
-  html += proximos.length
-    ? `<div class="lista">${proximos.map(fila).join('')}</div>`
-    : '<p class="nota">No hay planes a la vista. ¿Teatro, cine, una cena…?</p>';
-  if (pasados.length) {
-    html += `<button class="enlace" style="font-weight:600;padding:10px 0" data-accion="verPlanesPasados">${verPasados ? '▴' : '▾'} Planes pasados (${pasados.length})</button>`;
-    if (verPasados) html += `<div class="lista planes-pasados">${pasados.map(fila).join('')}</div>`;
-  }
+  if (!pasados.length) return '';
+  let html = `<button class="enlace" style="font-weight:600;padding:18px 0 10px" data-accion="verPlanesPasados">${verPasados ? '▴' : '▾'} Planes pasados (${pasados.length})</button>`;
+  if (verPasados) html += `<div class="lista planes-pasados">${pasados.map(fila).join('')}</div>`;
   return html;
 }
 
