@@ -63,6 +63,11 @@ Todo lo que movéis o creáis se guarda en la nube y sale igual en los iPhones.
   - si este navegador ya lo descargó, el botón dice «Actualizar en el calendario»;
   - al borrar un plan que se descargó, se recuerda que hay que borrarlo también del calendario (la web no puede).
 - **El tiempo**: la portada de un plan con sitio, de hoy a 7 días vista, enseña la previsión (Open-Meteo). El sitio se busca una vez en OpenStreetMap y se guarda en el navegador.
+- **Sitio exacto del iPhone**: si el plan se creó o se editó en el iPhone eligiendo el sitio en la lista de Apple Maps, `planes/{id}` lleva `latitud`, `longitud`, `direccion` y `lugarSituado`. La web los usa así (`sitioElegido(p)` en `planes.js`):
+  - solo valen si las coordenadas son números y `lugarSituado` es igual al `lugar` actual (sin contar espacios). Si alguien cambia el texto del sitio, dejan de valer solos, sin borrar nada;
+  - el tiempo usa esas coordenadas directamente, sin buscar el sitio por el nombre;
+  - «🗺️ Ver en el mapa» y el `LOCATION` del `.ics` llevan «sitio, dirección», igual que el calendario del iPhone;
+  - la web no tiene buscador de sitios: los planes creados aquí no llevan esos campos, y al editar se conservan (se guarda con merge).
 - Los datos están en la colección `planes`, la misma que usa el iPhone.
 
 ### Anuario: aviso de fin de año y planes de un día

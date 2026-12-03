@@ -215,6 +215,28 @@ setInterval(() => {
 // el buscador de Open-Meteo) y sus coordenadas se guardan en este navegador. Si no se
 // encuentra o falla la previsión, no sale nada.
 
+/**
+ * Sitio exacto elegido en el iPhone (Apple Maps): { lat, lon, direccion } o null.
+ * Solo vale si el texto del sitio sigue siendo el mismo que cuando se eligió
+ * (igual que PlanSuelto.sitioElegido en el iPhone).
+ */
+export function sitioElegido(p) {
+  if (!p) return null;
+  const { latitud, longitud } = p;
+  if (typeof latitud !== 'number' || typeof longitud !== 'number') return null;
+  if (!Number.isFinite(latitud) || !Number.isFinite(longitud)) return null;
+  const lugar = String(p.lugar ?? '').trim();
+  if (!lugar || String(p.lugarSituado ?? '').trim() !== lugar) return null;
+  return { lat: latitud, lon: longitud, direccion: String(p.direccion ?? '').trim() };
+}
+
+/** «lugar, dirección» si hay sitio exacto con dirección; si no, solo el lugar. */
+function lugarConDireccion(p) {
+  const lugar = recortado(p.lugar) || '';
+  const s = sitioElegido(p);
+  return s && s.direccion ? `${lugar}, ${s.direccion}` : lugar;
+}
+
 const claveSitio = (lugar) => `plan_sitio_${lugar.trim().toLowerCase()}`;
 const buscandoSitio = new Set();
 
@@ -249,7 +271,7 @@ function htmlTiempoPlan(p) {
   if (!lugar) return '';
   const dias = diasEntre(new Date(), p.fecha);
   if (dias < 0 || dias > 7) return '';
-  const c = coordenadasSitio(lugar);
+  const c = sitioElegido(p) || coordenadasSitio(lugar);
   if (!c) return '';
   const t = prevision(c.lat, c.lon, p.fecha);
   if (!t) {
@@ -392,7 +414,7 @@ function archivoIcs(p) {
     lineas.push(`DTSTART;VALUE=DATE:${diaIcs(dia)}`, `DTEND;VALUE=DATE:${diaIcs(sumarDias(dia, 1))}`);
   }
   lineas.push(`SUMMARY:${textoIcs(titulo)}`);
-  if (recortado(p.lugar)) lineas.push(`LOCATION:${textoIcs(p.lugar)}`);
+  if (recortado(p.lugar)) lineas.push(`LOCATION:${textoIcs(lugarConDireccion(p))}`);
   lineas.push(`DESCRIPTION:${textoIcs(notas)}`);
   if (p.conHora) {
     lineas.push('BEGIN:VALARM', 'TRIGGER:-PT1H', 'ACTION:DISPLAY', `DESCRIPTION:${textoIcs(titulo)}`, 'END:VALARM');
@@ -516,7 +538,8 @@ export function abrirFormularioPlan(existente = null) {
   const refrescar = () => {
     const v = leer();
     mapa.hidden = !v.lugar;
-    if (v.lugar) mapa.href = urlMapa(v.lugar);
+    // Con el sitio exacto del iPhone (y el texto sin cambiar), se busca «lugar, dirección».
+    if (v.lugar) mapa.href = urlMapa(existente ? lugarConDireccion({ ...existente, lugar: v.lugar }) : v.lugar);
     caja.querySelector('[data-ayuda-calendario]').textContent = v.conHora
       ? 'Se descarga un archivo para el calendario, con aviso 1 hora antes. También guarda el plan.'
       : 'Se descarga un archivo para el calendario, como evento de todo el día. También guarda el plan.';
