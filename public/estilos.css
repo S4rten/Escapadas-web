@@ -137,6 +137,16 @@ h3 { font-size: 18px; margin: 0; }
 #barra .marca:hover { text-decoration: none; }
 #barra .marca em { font-style: italic; font-weight: 400; color: var(--acento); }
 #barra .marca .punto { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+/* Selector de espacio («💑 Nuestras escapadas ▾»), justo detrás de la marca. */
+#barra .marca:has(+ .selector-espacio) { margin-right: 0; }
+#barra .selector-espacio {
+  margin-right: auto; display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px; border-radius: 999px; border: 1px solid var(--linea);
+  background: transparent; color: var(--texto); font-size: 13px; font-weight: 600;
+  max-width: 240px; white-space: nowrap; cursor: pointer;
+}
+#barra .selector-espacio .texto-espacio { overflow: hidden; text-overflow: ellipsis; }
+#barra .selector-espacio:hover { border-color: var(--acento); }
 
 #barra nav { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
 #barra nav a {
@@ -944,6 +954,25 @@ details > summary::-webkit-details-marker { display: none; }
 .barra-progreso.pasada > div { background: var(--rojo); }
 .cifra { font-family: var(--serif); font-size: 32px; font-weight: 700; }
 
+/* Varios espacios: en cuál estáis (Próximas y Ajustes). */
+.cabecera-espacio { font-family: var(--serif); font-size: 22px; font-weight: 700; margin: 18px 0 10px; }
+.kicker-espacio { margin-top: 24px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--texto-suave, #8a8178); }
+.kicker-espacio + h1 { margin-top: 4px; }
+
+/* Grupo de amigos: una caja por persona con lo que ha pagado, lo que le toca y su saldo. */
+.cuentas-grupo { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-top: 14px; }
+.caja-persona { border: 1px solid var(--linea); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.caja-persona .titulo { font-weight: 700; }
+.caja-persona .sub { font-size: 13px; color: var(--texto-suave, #8a8178); }
+.pildora-saldo { display: inline-block; margin-top: 4px; padding: 3px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; }
+.pildora-saldo.le-deben { background: color-mix(in srgb, var(--verde) 18%, transparent); color: var(--verde); }
+.pildora-saldo.debe { background: color-mix(in srgb, #ff6b4a 18%, transparent); color: #d9502f; }
+.pildora-saldo.en-paz { background: var(--linea-suave); color: var(--texto-suave, #8a8178); }
+
+/* Formulario de gasto en grupo: «Entre quiénes» con «Todos» y «Solo yo». */
+.entre-quienes { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
+.entre-quienes .etiqueta-entre { font-weight: 600; margin-right: auto; }
+
 /* Aviso rojo de la revisión en la ficha del viaje */
 a.fila-aviso {
   display: flex;
@@ -992,6 +1021,8 @@ a.fila-aviso {
   #barra .dentro { padding: 0 12px; gap: 10px; }
   #barra .marca { font-size: 19px; }
   #barra .marca .texto-marca { display: none; }
+  #barra .selector-espacio { padding: 5px 9px; max-width: 120px; }
+  #barra .selector-espacio .texto-espacio { display: none; }
   #barra nav a { padding: 19px 7px 17px; font-size: 11px; letter-spacing: .06em; }
   .indice .dentro { padding: 0 12px; }
   .hoy-herramientas { grid-template-columns: 1fr; }

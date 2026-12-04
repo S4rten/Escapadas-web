@@ -4,9 +4,9 @@
 // ============================================================================
 
 import {
-  nube, registrarMiembro, cambiarCierre, revocarAcceso, desconectar, hayPareja
+  nube, registrarMiembro, cambiarCierre, revocarAcceso, desconectar, hayPareja, esGrupo, guardarDatosEspacio
 } from '../nube.js';
-import { sesion } from '../sesion.js';
+import { sesion, tituloEspacio, emojiEspacio } from '../sesion.js';
 import { esc, recortado, fechaMedia, fechaLarga, hora } from '../util.js';
 import { confirmar, aviso } from '../ui.js';
 import { htmlSolicitudes } from './comunes.js';
@@ -25,8 +25,29 @@ export function pintar() {
   const [color, estado] = textoEstado();
   const accesos = [...nube.datos.accesos].sort((a, b) => (a.creadoEn || 0) - (b.creadoEn || 0));
 
+  const grupo = esGrupo();
+  const varios = sesion.espacios.length > 1;
+
   return `
-    <h1>Ajustes</h1>
+    ${varios ? `<div class="kicker-espacio">Ajustes</div><h1>${esc(emojiEspacio(nube.espacio))} ${esc(tituloEspacio(nube.espacio))}</h1>` : '<h1>Ajustes</h1>'}
+
+    <h2>Este espacio</h2>
+    <div class="lista">
+      <div class="fila">
+        <div class="en-linea" style="flex:1">
+          <input type="text" id="aj-emoji" data-conservar value="${esc(nube.espacio.emoji)}" placeholder="${esc(emojiEspacio({ tipo: nube.espacio.tipo }))}" maxlength="4" aria-label="Emoji del espacio" style="width:64px;text-align:center">
+          <input type="text" id="aj-titulo" data-conservar value="${esc(nube.espacio.titulo)}" placeholder="${esc(tituloEspacio({ tipo: nube.espacio.tipo }))}" aria-label="Título del espacio" data-enter="guardarDatosEspacio">
+          <button class="mini" data-accion="guardarDatosEspacio">Guardar</button>
+        </div>
+      </div>
+      <div class="fila">
+        <div class="icono">${grupo ? '🍻' : '💑'}</div>
+        <div class="cuerpo"><div class="titulo">${grupo ? 'Grupo de amigos' : 'En pareja'}</div>
+          <div class="sub">${grupo ? 'Los gastos se reparten entre varias personas.' : 'Los gastos se reparten entre los dos.'}</div></div>
+        ${grupo ? '' : '<button class="mini" data-accion="convertirEnGrupo">Convertir en grupo de amigos</button>'}
+      </div>
+    </div>
+    <p class="nota">El título y el emoji los veis todos (también en los iPhones). Vacíos, se usan los de siempre.</p>
 
     <h2>Sincronización</h2>
     <div class="lista">
@@ -71,7 +92,7 @@ export function pintar() {
     <div class="lista">
       <div class="fila">
         <div class="cuerpo codigo">${esc(sesion.codigo)}</div>
-        <button class="mini" data-accion="copiarCodigo">📋 Copiar</button>
+        <button class="mini" data-accion="copiarCodigo">📋 ${grupo ? 'Compartir código con el grupo' : 'Copiar'}</button>
       </div>
     </div>
     <p class="nota">No lo publiquéis. Cuando estéis todos dentro, cerrad el espacio aquí debajo y nadie más podrá entrar aunque tenga el código.</p>
@@ -83,7 +104,8 @@ export function pintar() {
           <div class="cuerpo">${esc(m.nombre)}</div>${m.id === sesion.miId ? '<span class="chip">Tú</span>' : ''}</div>`).join('')
         : '<div class="fila vacia">Cargando…</div>'}
     </div>
-    ${!hayPareja(sesion.miId) && nube.miembros.length ? '<p class="nota">Aún no se ha unido tu pareja. Pásale el código de arriba.</p>' : ''}
+    ${!hayPareja(sesion.miId) && nube.miembros.length
+      ? `<p class="nota">${grupo ? 'Aún no se ha unido nadie más. Compartid el código de arriba con el grupo.' : 'Aún no se ha unido tu pareja. Pásale el código de arriba.'}</p>` : ''}
 
     <h2>Seguridad</h2>
     ${htmlSolicitudes()}
@@ -106,6 +128,8 @@ export function pintar() {
     </div>
     <p class="nota">${nube.espacioCerrado
       ? '🔒 Cerrado: aunque alguien tenga el código, no podrá entrar. Un dispositivo nuevo puede pedir permiso: aquí y en Próximas sale su petición, con un número para comprobar que es vuestro.'
+      : grupo
+        ? '🔓 Abierto: cualquiera con el código puede unirse. Un grupo no se cierra solo: cerradlo cuando estéis todos dentro.'
       : nube.cierreAutomatico
         ? '🔓 Abierto: cualquiera con el código puede unirse. Ya se cerró solo una vez; ahora lo habéis abierto vosotros y no se volverá a cerrar solo.'
         : '🔓 Abierto: cualquiera con el código puede unirse. Se cerrará solo en cuanto estéis los dos dentro.'}</p>
@@ -127,7 +151,7 @@ export function pintar() {
     <div class="lista">
       <div class="fila"><button class="peligro" data-accion="salirEspacio">Salir de este espacio en este navegador</button></div>
     </div>
-    <p class="nota">No borra ningún viaje: siguen en la nube y en los iPhones. Podrás volver a entrar con el código.</p>`;
+    <p class="nota">No borra ningún viaje: siguen en la nube y en los iPhones. Podrás volver a entrar con el código.${varios ? ' Se abrirá el siguiente espacio de la lista.' : ''}</p>`;
 }
 
 export const acciones = {
@@ -169,6 +193,19 @@ export const acciones = {
     desconectar();
     sesion.salir();
     location.hash = '#/';
-    window.dispatchEvent(new Event('escapadas:repintar'));
+    // Si queda otro espacio, se abre ese; si no, la bienvenida.
+    window.dispatchEvent(new Event(sesion.estaConfigurada ? 'escapadas:conectar' : 'escapadas:repintar'));
+  },
+  guardarDatosEspacio() {
+    const titulo = recortado(document.getElementById('aj-titulo')?.value) || '';
+    const emoji = recortado(document.getElementById('aj-emoji')?.value) || '';
+    guardarDatosEspacio({ titulo, emoji });
+    aviso('Espacio guardado');
+  },
+  convertirEnGrupo() {
+    if (esGrupo()) return;
+    if (!confirmar('¿Convertir este espacio en un grupo de amigos?\n\nLos gastos se repartirán entre varias personas y se calculará quién paga a quién. No se puede volver a «En pareja».')) return;
+    guardarDatosEspacio({ tipo: 'grupo' });
+    aviso('Ahora es un grupo de amigos');
   }
 };

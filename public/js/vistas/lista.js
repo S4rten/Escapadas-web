@@ -3,7 +3,10 @@
 // tareas, cada cosa para uno o para los dos (como VistaLista.swift).
 // ============================================================================
 
-import { nube, ideasDe, checklistDe, guardar, cambiar, borrar, votar, nombreDe, actividadesDe } from '../nube.js';
+import { nube, ideasDe, checklistDe, guardar, cambiar, borrar, votar, nombreDe, actividadesDe, esGrupo } from '../nube.js';
+
+/** Una tarea sin persona es de todos: «Los dos» en pareja, «Todos» en un grupo. */
+const textoTodos = () => (esGrupo() ? 'Todos' : 'Los dos');
 import { sesion } from '../sesion.js';
 import { esc, recortado, enlaceSeguro } from '../util.js';
 import { nuevaIdea, nuevoItemChecklist, puntuacion } from '../modelos.js';
@@ -52,7 +55,7 @@ function pintarIdeas(e) {
 function pintarChecklist(e) {
   const items = checklistDe(e.id);
   const hechos = items.filter((c) => c.completado).length;
-  const opcionesPersona = [['', 'Los dos'], ...nube.miembros.map((m) => [m.id, m.id === sesion.miId ? `${m.nombre} (tú)` : m.nombre])];
+  const opcionesPersona = [['', textoTodos()], ...nube.miembros.map((m) => [m.id, m.id === sesion.miId ? `${m.nombre} (tú)` : m.nombre])];
   const filas = items
     .sort((a, b) => Number(a.completado) - Number(b.completado))
     .map((c) => `
@@ -61,7 +64,7 @@ function pintarChecklist(e) {
         <div class="cuerpo pulsable" data-accion="editarItem" data-id="${esc(c.id)}" style="cursor:pointer">
           <div class="titulo">${esc(c.texto)}</div>
         </div>
-        <span class="chip ${c.asignadoAId ? '' : 'gris'}">${c.asignadoAId ? esc(nombreDe(c.asignadoAId, sesion.miId)) : 'Los dos'}</span>
+        <span class="chip ${c.asignadoAId ? '' : 'gris'}">${c.asignadoAId ? esc(nombreDe(c.asignadoAId, sesion.miId)) : textoTodos()}</span>
       </div>`);
   return `
     <h2>🧳 Maleta y tareas ${items.length ? `<span style="float:right;text-transform:none">${hechos}/${items.length}</span>` : ''}</h2>
@@ -168,7 +171,7 @@ export const acciones = {
         { id: 'texto', etiqueta: 'Qué', tipo: 'texto', valor: c.texto },
         {
           id: 'asignadoAId', etiqueta: 'Para quién', tipo: 'select', valor: c.asignadoAId,
-          opciones: [['', 'Los dos'], ...nube.miembros.map((m) => [m.id, m.nombre])]
+          opciones: [['', textoTodos()], ...nube.miembros.map((m) => [m.id, m.nombre])]
         },
         { id: 'completado', etiqueta: 'Hecho', tipo: 'check', valor: c.completado }
       ],

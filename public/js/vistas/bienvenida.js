@@ -17,13 +17,24 @@ const estado = {
   consultando: false,
   mensajeError: '',
   accesoDenegado: false,
-  continuadoTrasPermiso: false
+  continuadoTrasPermiso: false,
+  tipo: 'pareja',               // al crear: pareja | grupo
+  anadiendo: false              // añadiendo otro espacio (ya hay alguno abierto)
 };
+
+/** Entra en el espacio y conecta; añadiendo otro, se va a sus Próximas. */
+function entrarYConectar(nombre, codigo, id, datosEspacio = null) {
+  sesion.entrar(nombre, codigo, id, datosEspacio || {});
+  if (estado.anadiendo) location.hash = '#/';
+  estado.codigoNuevo = generarCodigo();
+  window.dispatchEvent(new CustomEvent('escapadas:conectar', { detail: { datosEspacio } }));
+}
 
 const repintar = () => window.dispatchEvent(new Event('escapadas:repintar'));
 const valor = (id) => document.getElementById(id)?.value ?? '';
 
-export function pintar() {
+export function pintar({ anadiendo = false } = {}) {
+  estado.anadiendo = anadiendo;
   // Ya le han dejado entrar: se sigue como al pulsar «Unirme».
   if (nube.peticion.tipo === 'admitida' && estado.modo === 'unirme' && !estado.continuadoTrasPermiso) {
     estado.continuadoTrasPermiso = true;
@@ -31,16 +42,20 @@ export function pintar() {
   }
 
   const crear = estado.modo === 'crear';
+  const grupo = estado.tipo === 'grupo';
   return `
+    ${anadiendo ? '<a class="enlace" href="#/" style="display:inline-block;margin-top:16px">‹ Volver</a>' : ''}
     <div class="bienvenida">
       <div class="emoji">✈️</div>
-      <h1>Nuestras Escapadas</h1>
-      <p class="nota">Vuestros viajes, planes y gastos, sincronizados con los iPhones.</p>
+      <h1>${anadiendo ? 'Añadir otro espacio' : 'Nuestras Escapadas'}</h1>
+      <p class="nota">${anadiendo
+        ? 'Crea uno nuevo (por ejemplo, para un grupo de amigos) o únete con su código. El que tienes abierto sigue en la lista de arriba.'
+        : 'Vuestros viajes, planes y gastos, sincronizados con los iPhones.'}</p>
     </div>
 
     <h2>Tu nombre</h2>
     <div class="tarjeta">
-      <input type="text" id="bv-nombre" data-conservar placeholder="Cómo te ve tu pareja (ej: Álex)" value="${esc(sesion.miNombre)}" autocomplete="given-name">
+      <input type="text" id="bv-nombre" data-conservar placeholder="Cómo te ven los demás (ej: Álex)" value="${esc(anadiendo ? sesion.nombreBase : sesion.miNombre)}" autocomplete="given-name">
     </div>
 
     <h2>Espacio compartido</h2>
@@ -50,9 +65,20 @@ export function pintar() {
         <button type="button" class="${crear ? 'activa' : ''}" data-accion="bvModo" data-modo="crear">Crear espacio nuevo</button>
       </div>
       ${crear ? `
-        <div class="nota" style="margin:0 0 6px">Código de vuestro espacio</div>
+        <div class="segmentado" role="group" aria-label="Tipo de espacio">
+          <button type="button" class="${!grupo ? 'activa' : ''}" data-accion="bvTipo" data-tipo="pareja" aria-pressed="${!grupo}">💑 En pareja</button>
+          <button type="button" class="${grupo ? 'activa' : ''}" data-accion="bvTipo" data-tipo="grupo" aria-pressed="${grupo}">🍻 Grupo de amigos</button>
+        </div>
+        <div class="en-linea" style="margin-bottom:10px">
+          <input type="text" id="bv-emoji" data-conservar placeholder="${grupo ? '🍻' : '💑'}" maxlength="4" aria-label="Emoji (opcional)" style="width:64px;text-align:center">
+          <input type="text" id="bv-titulo" data-conservar placeholder="${grupo ? 'Escapadas con amigos' : 'Nuestras escapadas'}" aria-label="Título (opcional)">
+        </div>
+        <p class="nota" style="margin-top:0">${grupo
+          ? 'En un grupo, los gastos se reparten entre varias personas y se calcula quién paga a quién.'
+          : 'Para los dos: los gastos se reparten entre vosotros.'} El título y el emoji son opcionales.</p>
+        <div class="nota" style="margin:0 0 6px">Código del espacio</div>
         <div class="codigo">${esc(estado.codigoNuevo)}</div>
-        <p class="nota">Tu pareja tendrá que escribir este código. Podrás volver a verlo en Ajustes.</p>
+        <p class="nota">${grupo ? 'Los demás' : 'Tu pareja'} tendrá${grupo ? 'n' : ''} que escribir este código. Podrás volver a verlo en Ajustes.</p>
       ` : `
         <input type="text" id="bv-codigo" data-conservar placeholder="Código (ej: K7QM-X2PD-9TRW)" autocomplete="off" autocapitalize="characters" spellcheck="false" style="font-family:ui-monospace,monospace" data-enter="bvContinuar">
         <p class="nota">Es el mismo código que usáis en los iPhones: lo veis en Ajustes › Código del espacio.</p>
@@ -85,8 +111,11 @@ async function continuar() {
     return repintar();
   }
   if (estado.modo === 'crear') {
-    sesion.entrar(nombre, codigo);
-    window.dispatchEvent(new Event('escapadas:conectar'));
+    const titulo = recortado(valor('bv-titulo'));
+    const emoji = recortado(valor('bv-emoji'));
+    // tipo siempre; título y emoji solo si se escribieron (vacíos = los de siempre).
+    const datos = { tipo: estado.tipo, ...(titulo ? { titulo } : {}), ...(emoji ? { emoji } : {}) };
+    entrarYConectar(nombre, codigo, undefined, datos);
     return;
   }
   estado.consultando = true;
@@ -98,8 +127,7 @@ async function continuar() {
     if (!encontrados.length) {
       repintar();
       if (confirmar('Ese código es nuevo: todavía no hay nadie con él. Si esperabas ver vuestros viajes, revisa que lo has escrito bien.\n\n¿Crear un espacio con este código?')) {
-        sesion.entrar(nombre, codigo);
-        window.dispatchEvent(new Event('escapadas:conectar'));
+        entrarYConectar(nombre, codigo);
       }
       return;
     }
@@ -116,10 +144,10 @@ async function continuar() {
       estado.continuadoTrasPermiso = false;
       return;
     }
-    if (quien === 'nuevo') sesion.entrar(nombre, codigo);
-    else sesion.entrar(quien.nombre, codigo, quien.id);
     reiniciarPeticion();
-    window.dispatchEvent(new Event('escapadas:conectar'));
+    // «Soy X»: ese ID solo para ESTE espacio (los demás siguen con el suyo).
+    if (quien === 'nuevo') entrarYConectar(nombre, codigo);
+    else entrarYConectar(quien.nombre, codigo, quien.id);
   } catch (error) {
     estado.consultando = false;
     estado.mensajeError = mensajeAcceso(error);
@@ -133,6 +161,10 @@ export const acciones = {
   bvModo(el) {
     estado.modo = el.dataset.modo;
     estado.mensajeError = '';
+    repintar();
+  },
+  bvTipo(el) {
+    estado.tipo = el.dataset.tipo === 'grupo' ? 'grupo' : 'pareja';
     repintar();
   },
   bvContinuar: continuar,

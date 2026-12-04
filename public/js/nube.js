@@ -60,6 +60,9 @@ export const nube = {
   solicitudes: [],
   espacioCerrado: false,
   cierreAutomatico: false,   // ya se cerró solo una vez (al estar los dos dentro)
+  // Datos del espacio (parejas/{codigo}): tipo "pareja" | "grupo", título y emoji.
+  espacio: { tipo: 'pareja', titulo: '', emoji: '' },
+  espacioLeido: false,       // ya llegó el documento del espacio
   accesoDenegado: false,
   pendientes: false,         // hay cambios sin subir
   peticion: { tipo: 'ninguna' }, // ninguna | enviando | esperando(numero) | rechazada | admitida | error(mensaje)
@@ -205,7 +208,25 @@ function fallo(error, accion) {
 
 // ----- Conexión -------------------------------------------------------------------
 
-export async function conectar(codigo, miId, miNombre) {
+/** ¿El espacio abierto es un grupo de amigos? (sin campo `tipo`, es de pareja) */
+export const esGrupo = () => nube.espacio.tipo === 'grupo';
+
+/** Guarda título, emoji o tipo del espacio (setDoc merge, como el iPhone). */
+export function guardarDatosEspacio(campos) {
+  if (!nube.codigo) return;
+  if (nube.modoPrueba) {
+    nube.espacio = { ...nube.espacio, ...campos };
+    cambiado();
+    return;
+  }
+  setDoc(base(), campos, { merge: true }).catch((e) => fallo(e, 'guardar los datos del espacio'));
+}
+
+/**
+ * `datosEspacio`: { tipo, titulo, emoji } al CREAR un espacio; se escriben en cuanto
+ * este navegador tiene acceso.
+ */
+export async function conectar(codigo, miId, miNombre, datosEspacio = null) {
   if (nube.codigo === codigo && escuchas.length) {
     registrarMiembro(miId, miNombre);
     return;
@@ -233,11 +254,19 @@ export async function conectar(codigo, miId, miNombre) {
   if (nube.codigo !== codigo || escuchas.length) return;
 
   registrarMiembro(miId, miNombre);
+  if (datosEspacio) setDoc(base(codigo), datosEspacio, { merge: true }).catch((e) => fallo(e, 'guardar los datos del espacio'));
 
-  // El documento del propio espacio: el candado "cerrado" (y si ya se cerró solo).
+  // El documento del propio espacio: el candado "cerrado" (y si ya se cerró solo),
+  // y el tipo, el título y el emoji.
   escuchas.push(onSnapshot(base(codigo), { includeMetadataChanges: true }, (snap) => {
     nube.espacioCerrado = snap.data()?.cerrado === true;
     nube.cierreAutomatico = snap.data()?.cierreAutomatico === true;
+    nube.espacio = {
+      tipo: snap.data()?.tipo === 'grupo' ? 'grupo' : 'pareja',
+      titulo: String(snap.data()?.titulo || ''),
+      emoji: String(snap.data()?.emoji || '')
+    };
+    nube.espacioLeido = true;
     espacioDelServidor = !snap.metadata.fromCache;
     revisarCierreAutomatico();
     cambiado();
@@ -307,6 +336,7 @@ function revisarCierreAutomatico() {
   if (nube.modoPrueba || !nube.codigo || cerrandoSolo) return;
   if (!espacioDelServidor || !miembrosDelServidor) return;
   if (nube.espacioCerrado || nube.cierreAutomatico) return;
+  if (esGrupo()) return;                     // un grupo no se cierra solo
   if (new Set(nube.miembros.map((m) => m.id)).size < 2) return;
   cerrandoSolo = true;
   setDoc(base(), { cerrado: true, cierreAutomatico: true }, { merge: true })
@@ -324,6 +354,8 @@ export function desconectar() {
   nube.solicitudes = [];
   nube.espacioCerrado = false;
   nube.cierreAutomatico = false;
+  nube.espacio = { tipo: 'pareja', titulo: '', emoji: '' };
+  nube.espacioLeido = false;
   espacioDelServidor = false;
   miembrosDelServidor = false;
   cerrandoSolo = false;

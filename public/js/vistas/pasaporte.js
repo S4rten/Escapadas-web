@@ -9,7 +9,7 @@
 // ============================================================================
 
 import { nube, retosDe, gastosDe } from '../nube.js';
-import { sesion } from '../sesion.js';
+import { sesion, leerDelEspacio, escribirDelEspacio } from '../sesion.js';
 import { esc, diasEntre } from '../util.js';
 import { yaVivida, sorpresaOculta, totalDias, fechaParaDia, mediaValoracion } from '../modelos.js';
 import {
@@ -105,12 +105,13 @@ const reciente = (e) => diasEntre(e.fechaFin, new Date()) <= DIAS_MAXIMOS;
 
 function leerVistos() {
   try {
-    const v = JSON.parse(localStorage.getItem(CLAVE_VISTOS) || 'null');
+    // Por espacio (cada uno tiene sus viajes): ver sesion.js.
+    const v = JSON.parse(leerDelEspacio(CLAVE_VISTOS) || 'null');
     return Array.isArray(v) ? new Set(v) : null;
   } catch { return null; }
 }
 function guardarVistos(vistos) {
-  try { localStorage.setItem(CLAVE_VISTOS, JSON.stringify([...vistos].sort())); } catch { /* sin espacio */ }
+  escribirDelEspacio(CLAVE_VISTOS, JSON.stringify([...vistos].sort()));
 }
 
 /**
@@ -549,7 +550,7 @@ export function htmlAvisoAnuario(hoy = new Date()) {
   if (hoy.getMonth() === 11 && hoy.getDate() === 31) ano = hoy.getFullYear();
   else if (hoy.getMonth() === 0 && hoy.getDate() <= 15) ano = hoy.getFullYear() - 1;
   if (ano === null) return '';
-  try { if (localStorage.getItem(claveAnuarioVisto(ano))) return ''; } catch { /* sin almacenamiento */ }
+  if (leerDelEspacio(claveAnuarioVisto(ano))) return '';
   const n = visibles().filter((e) => e.fechaInicio.getFullYear() === ano).length;
   if (!n) return '';
   const cuando = hoy.getFullYear() === ano ? 'este año' : `en ${ano}`;
@@ -584,7 +585,7 @@ document.addEventListener('contextmenu', (ev) => {
 export const acciones = {
   volverASellar(el) { revivir(el.dataset.clave); },
   cerrarAvisoAnuario(el) {
-    try { localStorage.setItem(claveAnuarioVisto(el.dataset.ano), '1'); } catch { /* sin almacenamiento */ }
+    escribirDelEspacio(claveAnuarioVisto(el.dataset.ano), '1');
     repintar();
   },
   verSellosQueFaltan() {

@@ -33,6 +33,41 @@ Todo lo que movéis o creáis se guarda en la nube y sale igual en los iPhones.
 - **Transición zoom**: al abrir una escapada desde su tarjeta o su portada, la tarjeta crece hasta ser la portada de la ficha; al volver, se encoge. En navegadores sin «View Transitions» (o con menos movimiento activado), se cambia de pantalla sin animación.
 - **Fotos de retos liberadas desde el iPhone** (Ajustes › Diagnóstico › Liberar espacio): el reto sigue como conseguido y pone «La foto ya no está en la nube».
 
+### Varios espacios y grupos de amigos (como en el iPhone)
+
+- **Varios espacios en el mismo navegador** (pareja, amigos…).
+  - La lista está en `escapadas_espacios_v1`: `[{codigo, miId, miNombre, titulo, emoji, tipo}]`. El código abierto sigue en `escapadas_codigo_v2`, así que el espacio que ya había es el primero de la lista.
+  - `miId` y `miNombre` van por espacio: «Soy X» solo cambia el ID de ESE espacio. Los espacios nuevos usan el ID base del navegador (`escapadas_mi_id_v2`).
+  - Arriba, junto a la marca, el selector «emoji título ▾»: la lista de espacios, con ✓ en el abierto, y «＋ Añadir otro espacio» (`#/espacio-nuevo`), que crea o se une sin salir del actual.
+  - Al cambiar de espacio se desconecta todo, se vacían los datos, se conecta el nuevo y se vuelve a Próximas.
+  - «Salir de este espacio» lo quita de la lista y abre el siguiente; si no queda ninguno, sale la bienvenida.
+  - Los sellos ya vistos y el aviso del anuario se guardan por espacio (`clave__CODIGO`). El primer espacio sigue leyendo las claves de antes.
+  - Las reglas de Firestore no cambian: el mismo usuario anónimo se apunta en `accesos` de cada espacio.
+- **Datos del espacio** (`parejas/{codigo}`): `tipo` («pareja» o «grupo»; sin campo, pareja), `titulo` y `emoji`.
+  - Vacíos, se usan «Nuestras escapadas» 💑 o «Escapadas con amigos» 🍻.
+  - Al crear un espacio se elige «En pareja» o «Grupo de amigos».
+  - En Ajustes › Este espacio se cambian el título y el emoji, y se puede «Convertir en grupo de amigos» (solo de pareja a grupo, con confirmación).
+  - Con más de un espacio, Próximas y Ajustes llevan el título del espacio.
+- **Grupo de amigos** (solo con `tipo: "grupo"`; los de pareja no cambian):
+  - Cada gasto puede llevar `repartoEntre` (IDs) y se reparte a partes iguales entre ellos. Sin lista, según `porcentajePagador`:
+    - 100 → solo quien pagó;
+    - 0 → todos menos quien pagó;
+    - cualquier otro → todos.
+  - Las cuentas están en `modelos.js` (`participantes`, `cuentasGrupo` y `pagosParaQuedarEnPaz`):
+    - saldo = pagado − lo que le toca + pagos hechos − recibidos;
+    - para quedar en paz se trabaja en céntimos, de mayor a menor, y el primer deudor paga al primer acreedor.
+  - Pestaña Gastos:
+    - el total y «Entre N personas»;
+    - una caja por persona con «Le deben / Debe / En paz»;
+    - «Para quedar en paz», con los pagos propuestos y un botón «Pagado» que apunta el pago;
+    - en cada gasto, «Entre Ana y Luis» o «Solo de Ana».
+    - No hay «Saldar cuentas» de pareja.
+  - Formulario de gasto: «¿Quién pagó?» y «Entre quiénes» (casillas, «Todos» y «Solo yo», y «A cada uno le tocan X €»). Guarda `repartoEntre` ordenada y `porcentajePagador: 50`.
+  - Reservas: solo «¿Quién pagó?» (se reparte entre todos; entre quiénes, en Gastos). La fila dice «· entre todos» o «· entre N».
+  - En la lista, «Todos» en vez de «Los dos».
+  - Un grupo no se cierra solo (el cierre automático es solo de pareja).
+  - El botón del código es «Compartir código con el grupo».
+
 ### Sellos, pasaporte y anuario (como en el iPhone)
 
 - **La revista ahora es 9:16** (1080 × 1920, para historias) y, si el viaje ya está vivido, lleva su **sello** al lado de la frase.

@@ -143,6 +143,93 @@ export function resumenGastos(gastos, miId, pagos = []) {
   };
 }
 
+// ----- Grupo de amigos: gastos entre varias personas (como en el iPhone) -----------------
+// Solo en espacios de tipo "grupo"; los de pareja siguen con resumenGastos.
+
+/**
+ * Quién participa en un gasto (a partes iguales):
+ *  · con `repartoEntre` (lista de IDs), esa lista;
+ *  · si no, por `porcentajePagador`: 100 → solo quien pagó; 0 → todos los miembros menos
+ *    quien pagó (o quien pagó, si no hay más); cualquier otro → todos los miembros.
+ */
+export function participantes(g, miembrosIds) {
+  const lista = Array.isArray(g.repartoEntre) ? g.repartoEntre.filter(Boolean) : [];
+  if (lista.length) return [...new Set(lista)];
+  const pct = Number.isFinite(g.porcentajePagador) ? g.porcentajePagador : 50;
+  if (Math.round(pct) >= 100) return [g.pagadoPorId];
+  if (Math.round(pct) <= 0) {
+    const otros = miembrosIds.filter((id) => id !== g.pagadoPorId);
+    return otros.length ? otros : [g.pagadoPorId];
+  }
+  return miembrosIds.length ? [...miembrosIds] : [g.pagadoPorId];
+}
+
+/**
+ * Las cuentas del grupo: { total, personas: [{ id, pagado, toca, saldo }], pagos: [{ deId, aId, importe }] }.
+ * Personas: los miembros más cualquier ID que salga en un gasto o en un pago.
+ * Saldo = pagado − lo que le toca + pagos hechos − pagos recibidos (positivo: le deben).
+ */
+export function cuentasGrupo(gastos, pagos, miembrosIds) {
+  const ids = new Set(miembrosIds);
+  for (const g of gastos) {
+    if (g.pagadoPorId) ids.add(g.pagadoPorId);
+    for (const id of g.repartoEntre || []) if (id) ids.add(id);
+  }
+  for (const p of pagos) {
+    if (p.deId) ids.add(p.deId);
+    if (p.aId) ids.add(p.aId);
+  }
+  const cuenta = new Map([...ids].map((id) => [id, { id, pagado: 0, toca: 0, saldo: 0 }]));
+  let total = 0;
+  for (const g of gastos) {
+    const importe = g.importe || 0;
+    total += importe;
+    if (cuenta.has(g.pagadoPorId)) cuenta.get(g.pagadoPorId).pagado += importe;
+    const entre = participantes(g, miembrosIds);
+    for (const id of entre) {
+      if (!cuenta.has(id)) cuenta.set(id, { id, pagado: 0, toca: 0, saldo: 0 });
+      cuenta.get(id).toca += importe / entre.length;
+    }
+  }
+  for (const c of cuenta.values()) c.saldo = c.pagado - c.toca;
+  for (const p of pagos) {
+    if (cuenta.has(p.deId)) cuenta.get(p.deId).saldo += p.importe || 0;
+    if (cuenta.has(p.aId)) cuenta.get(p.aId).saldo -= p.importe || 0;
+  }
+  const personas = [...cuenta.values()];
+  return { total, personas, pagos: pagosParaQuedarEnPaz(personas) };
+}
+
+/**
+ * Pagos para quedar en paz: saldos en céntimos enteros; deudores y acreedores de mayor a
+ * menor (si empatan, por ID); el primer deudor paga al primer acreedor el mínimo de los
+ * dos y se avanza en cuanto uno llega a 0. Lo de menos de 1 céntimo no cuenta.
+ */
+export function pagosParaQuedarEnPaz(personas) {
+  const orden = (a, b) => (b.c - a.c) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const centimos = personas.map((p) => ({ id: p.id, c: Math.round(p.saldo * 100) }));
+  const deudores = centimos.filter((p) => p.c < 0).map((p) => ({ id: p.id, c: -p.c })).sort(orden);
+  const acreedores = centimos.filter((p) => p.c > 0).sort(orden);
+  const pagos = [];
+  let i = 0;
+  let j = 0;
+  while (i < deudores.length && j < acreedores.length) {
+    const importe = Math.min(deudores[i].c, acreedores[j].c);
+    if (importe >= 1) pagos.push({ deId: deudores[i].id, aId: acreedores[j].id, importe: importe / 100 });
+    deudores[i].c -= importe;
+    acreedores[j].c -= importe;
+    if (deudores[i].c <= 0) i += 1;
+    if (acreedores[j].c <= 0) j += 1;
+  }
+  return pagos;
+}
+
+/** «Ana, Luis y Marta» */
+export function unirNombres(nombres) {
+  if (nombres.length <= 1) return nombres[0] || '';
+  return `${nombres.slice(0, -1).join(', ')} y ${nombres.at(-1)}`;
+}
+
 export function nuevoPago(escapadaId, deId, aId, importe) {
   return { id: nuevoId(), escapadaId, deId, aId, importe, fecha: new Date() };
 }

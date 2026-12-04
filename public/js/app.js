@@ -14,8 +14,9 @@
 // ============================================================================
 
 import { nube, iniciar, conectar, alCambiar } from './nube.js';
-import { sesion } from './sesion.js';
+import { sesion, tituloEspacio, emojiEspacio } from './sesion.js';
 import { esc } from './util.js';
+import { elegir } from './ui.js';
 import * as bienvenida from './vistas/bienvenida.js';
 import * as proximas from './vistas/proximas.js';
 import * as detalle from './vistas/detalle.js';
@@ -36,6 +37,32 @@ import { accionesComunes } from './vistas/comunes.js';
 const vistas = [bienvenida, proximas, detalle, ajustes, deseos, hucha, fechas, mapa, estadisticas, billetes, calendario, pasaporte, planesSueltos];
 const acciones = Object.assign({}, accionesComunes, ...vistas.map((v) => v.acciones || {}));
 
+// ----- Varios espacios (como en el iPhone) ------------------------------------------------
+// Arriba, junto a la marca: «💑 Nuestras escapadas ▾». Al tocarlo, la lista de espacios
+// (✓ en el abierto) y «＋ Añadir otro espacio» (crear o unirse sin salir de este).
+
+/** Cambia al espacio `codigo`: desconecta todo, vacía los datos, conecta el nuevo y va a Próximas. */
+function cambiarAEspacio(codigo) {
+  if (codigo === sesion.codigo) return;
+  sesion.abrir(codigo);
+  if (location.hash !== '#/' && location.hash !== '') location.hash = '#/';
+  window.dispatchEvent(new Event('escapadas:conectar'));
+}
+
+acciones.elegirEspacio = async () => {
+  const opciones = [
+    ...sesion.espacios.map((e) => ({
+      texto: `${e.codigo === sesion.codigo ? '✓ ' : ''}${emojiEspacio(e)} ${tituloEspacio(e)}${e.tipo === 'grupo' ? ' · grupo' : ''}`,
+      valor: e.codigo
+    })),
+    { texto: '＋ Añadir otro espacio', valor: '__nuevo' }
+  ];
+  const elegido = await elegir({ titulo: 'Vuestros espacios', mensaje: 'Cada espacio tiene sus propios viajes, gastos y personas.', opciones });
+  if (!elegido) return;
+  if (elegido === '__nuevo') location.hash = '#/espacio-nuevo';
+  else cambiarAEspacio(elegido);
+};
+
 function rutaActual() {
   const partes = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
   return partes;
@@ -49,6 +76,12 @@ function colorEstado() {
   if (nube.estado === 'enVivo' && !nube.pendientes) return ['var(--verde)', 'Sincronizado'];
   if (nube.pendientes) return ['var(--naranja)', 'Subiendo cambios…'];
   return ['var(--naranja)', 'Conectando…'];
+}
+
+/** Datos del espacio abierto: los de la nube si ya llegaron; si no, los apuntados. */
+function espacioAbierto() {
+  if (nube.espacioLeido && nube.codigo === sesion.codigo) return nube.espacio;
+  return sesion.actual || { tipo: 'pareja' };
 }
 
 function pintarBarra(partes) {
@@ -67,6 +100,8 @@ function pintarBarra(partes) {
         <span class="punto" style="background:${color}"></span>
         <span>✈️ <span class="texto-marca">Nuestras <em>Escapadas</em></span></span>
       </a>
+      <button type="button" class="selector-espacio" data-accion="elegirEspacio" aria-haspopup="dialog"
+        title="Cambiar de espacio o añadir otro">${esc(emojiEspacio(espacioAbierto()))} <span class="texto-espacio">${esc(tituloEspacio(espacioAbierto()))}</span> ▾</button>
       <nav>
         <a href="#/" class="${['', 'e', 'huchas', 'hucha'].includes(seccion) ? 'activa' : ''}">Escapadas</a>
         <a href="#/calendario" class="${activa('calendario')}">Calendario</a>
@@ -102,6 +137,8 @@ function pintar() {
   }
   const app = document.getElementById('app');
   const partes = rutaActual();
+  // El título, el emoji y el tipo del espacio abierto se apuntan para el selector.
+  if (nube.espacioLeido && nube.codigo && nube.codigo === sesion.codigo) sesion.recordarDatos(nube.codigo, nube.espacio);
   pintarBarra(partes);
 
   let html;
@@ -109,6 +146,9 @@ function pintar() {
     html = `<div class="banner error" style="margin-top:24px">${esc(nube.errorConfig || 'Cargando…')}</div>`;
   } else if (!sesion.estaConfigurada) {
     html = bienvenida.pintar();
+  } else if (partes[0] === 'espacio-nuevo') {
+    // Añadir otro espacio (crear o unirse) sin salir del actual.
+    html = bienvenida.pintar({ anadiendo: true });
   } else if (partes[0] === 'e' && partes[1]) {
     html = detalle.pintar(partes[1], partes[2] || 'plan', partes[3]);
   } else if (partes[0] === 'ajustes') {
@@ -298,9 +338,10 @@ alCambiar(pintar);
 // ----- Arranque ----------------------------------------------------------------------
 
 // Al entrar en un espacio (pantalla de bienvenida) se conecta.
-window.addEventListener('escapadas:conectar', () => {
+// `detail.datosEspacio`: el tipo, el título y el emoji al crear un espacio.
+window.addEventListener('escapadas:conectar', (ev) => {
   if (sesion.estaConfigurada && nube.lista) {
-    conectar(sesion.codigo, sesion.miId, sesion.miNombre);
+    conectar(sesion.codigo, sesion.miId, sesion.miNombre, ev.detail?.datosEspacio || null);
   }
   pintar();
 });

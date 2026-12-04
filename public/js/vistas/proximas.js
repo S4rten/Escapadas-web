@@ -6,7 +6,7 @@
 // ============================================================================
 
 import { nube, actividadesDe } from '../nube.js';
-import { sesion } from '../sesion.js';
+import { sesion, tituloEspacio, emojiEspacio } from '../sesion.js';
 import { esc, fechaLarga, hora, diasEntre } from '../util.js';
 import {
   yaVivida, sorpresaOculta, diasHastaInicio, diaDelViaje, totalDias, fechaRevelacion
@@ -113,7 +113,7 @@ function portadaVacia() {
       <div class="marca-agua">✈️</div>
       <div class="dentro">
         <div>
-          <div class="kicker">Nuestras escapadas</div>
+          <div class="kicker">${esc(tituloEspacio(nube.espacio))}</div>
           <div class="titular">¿Cuál será la próxima?</div>
           <div class="entradilla">Añadid vuestro próximo viaje o plan de fin de semana.</div>
           <div class="pildoras"><button class="pildora principal" data-accion="nuevaEscapada">＋ Crear una escapada</button></div>
@@ -141,6 +141,10 @@ export function pintar() {
   const primero = enCurso ? null : linea[0] || null;
   const otras = enCurso ? linea : linea.slice(1);
 
+  // Con varios espacios, arriba se ve en cuál estáis (se cambia con el selector de la barra).
+  if (sesion.espacios.length > 1) {
+    html += `<div class="cabecera-espacio"><span aria-hidden="true">${esc(emojiEspacio(nube.espacio))}</span> ${esc(tituloEspacio(nube.espacio))}</div>`;
+  }
   if (enCurso) html += portadaEnCurso(enCurso);
   else if (primero?.escapada) html += portadaProxima(primero.escapada);
   else if (primero?.plan) html += planes.portadaPlan(primero.plan);

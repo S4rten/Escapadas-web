@@ -3,10 +3,13 @@
 // y pagos para saldar (como VistaGastos.swift y VistaSaldar.swift).
 // ============================================================================
 
-import { nube, gastosDe, pagosDe, guardar, cambiar, borrar, nombreDe, nombreDePareja, reemplazarCampos } from '../nube.js';
+import { nube, gastosDe, pagosDe, guardar, cambiar, borrar, nombreDe, nombreDePareja, reemplazarCampos, esGrupo } from '../nube.js';
 import { sesion } from '../sesion.js';
 import { esc, dinero, fechaLarga, inicioDelDia, redondear2, combinando } from '../util.js';
-import { CATEGORIAS_GASTO, iconoCategoria, nuevoGasto, nuevoPago, resumenGastos, DIVISAS, diaDelViaje, haEmpezado } from '../modelos.js';
+import {
+  CATEGORIAS_GASTO, iconoCategoria, nuevoGasto, nuevoPago, resumenGastos, DIVISAS, diaDelViaje, haEmpezado,
+  participantes, cuentasGrupo, unirNombres
+} from '../modelos.js';
 import { abrirFormulario, confirmar, borrarConDeshacer } from '../ui.js';
 import { divisas, actualizarDivisas, tasaAEuros } from '../divisas.js';
 import { vacio } from './comunes.js';
@@ -48,8 +51,97 @@ function tarjetaResumen(e, gastos, pagos) {
     </div>`;
 }
 
+// ----- Grupo de amigos (como en el iPhone) ------------------------------------------------
+
+/** IDs de los miembros del grupo (si aún no han llegado, solo tú). */
+export const idsMiembros = () => (nube.miembros.length ? nube.miembros.map((m) => m.id) : [sesion.miId]);
+
+/** Nombre de alguien del grupo («Ana (tú)» si eres tú). */
+export function nombreEnGrupo(id, { conTu = false } = {}) {
+  const m = nube.miembros.find((x) => x.id === id);
+  const nombre = m?.nombre || (id === sesion.miId ? sesion.miNombre || 'Tú' : 'Alguien');
+  return conTu && id === sesion.miId ? `${nombre} (tú)` : nombre;
+}
+
+/** «Entre Ana y Luis» o «Solo de Ana» (vacío si es entre todos). */
+function textoEntre(g) {
+  const todos = idsMiembros();
+  const entre = participantes(g, todos);
+  if (entre.length === todos.length && todos.every((id) => entre.includes(id))) return '';
+  if (entre.length === 1) return `Solo de ${nombreEnGrupo(entre[0])}`;
+  return `Entre ${unirNombres(entre.map((id) => nombreEnGrupo(id)))}`;
+}
+
+function tarjetaGrupo(e, gastos, pagos) {
+  const c = cuentasGrupo(gastos, pagos, idsMiembros());
+  // Tú primero; después, por nombre.
+  const personas = [...c.personas].sort((a, b) => (a.id === sesion.miId ? -1 : b.id === sesion.miId ? 1
+    : nombreEnGrupo(a.id).localeCompare(nombreEnGrupo(b.id), 'es')));
+
+  let presupuesto = '';
+  if (e.presupuesto > 0) {
+    const pct = Math.min(100, (c.total / e.presupuesto) * 100);
+    const pasado = c.total > e.presupuesto;
+    presupuesto = `
+      <div class="barra-progreso ${pasado ? 'pasada' : ''}"><div style="width:${pct.toFixed(1)}%"></div></div>
+      <div class="nota" style="margin:0">${pasado
+        ? `Os habéis pasado ${esc(dinero(c.total - e.presupuesto))} del presupuesto (${esc(dinero(e.presupuesto))})`
+        : `Quedan ${esc(dinero(e.presupuesto - c.total))} de ${esc(dinero(e.presupuesto))}`}</div>`;
+  }
+
+  const pildora = (saldo) => {
+    if (Math.abs(saldo) < 0.005) return '<span class="pildora-saldo en-paz">En paz</span>';
+    return saldo > 0
+      ? `<span class="pildora-saldo le-deben">Le deben ${esc(dinero(saldo))}</span>`
+      : `<span class="pildora-saldo debe">Debe ${esc(dinero(-saldo))}</span>`;
+  };
+
+  return `
+    <div class="tarjeta">
+      <div class="nota" style="margin:0">Total gastado</div>
+      <div class="cifra">${esc(dinero(c.total))}</div>
+      <div class="nota" style="margin:0 0 8px">Entre ${personas.length} ${personas.length === 1 ? 'persona' : 'personas'}</div>
+      ${presupuesto}
+      <div class="cuentas-grupo">
+        ${personas.map((p) => `
+          <div class="caja-persona">
+            <div class="titulo">${esc(nombreEnGrupo(p.id, { conTu: true }))}</div>
+            <div class="sub">Ha pagado ${esc(dinero(p.pagado))} · Le toca ${esc(dinero(p.toca))}</div>
+            ${pildora(p.saldo)}
+          </div>`).join('')}
+      </div>
+      <div class="acciones" style="margin-bottom:0">
+        <button class="principal" data-accion="nuevoGasto" data-escapada="${esc(e.id)}">＋ Añadir gasto</button>
+      </div>
+    </div>
+    ${c.pagos.length ? `
+      <h2>Para quedar en paz</h2>
+      <div class="lista">
+        ${c.pagos.map((p) => `
+          <div class="fila">
+            <div class="icono">🤝</div>
+            <div class="cuerpo"><div class="titulo">${esc(nombreEnGrupo(p.deId))} → ${esc(nombreEnGrupo(p.aId))}</div></div>
+            <div class="derecha" style="color:var(--texto);font-weight:600">${esc(dinero(p.importe))}</div>
+            <button class="mini" data-accion="pagadoGrupo" data-escapada="${esc(e.id)}" data-de="${esc(p.deId)}" data-a="${esc(p.aId)}" data-importe="${p.importe}">Pagado</button>
+          </div>`).join('')}
+      </div>
+      <p class="nota">Con estos pagos quedáis todos en paz. Pulsad «Pagado» cuando se haga (Bizum, transferencia…).</p>` : ''}`;
+}
+
 function filaGasto(g) {
   const original = g.codigoDivisa && g.codigoDivisa !== 'EUR' ? ` · ${dinero(g.importeOriginal, g.codigoDivisa)}` : '';
+  if (esGrupo()) {
+    const entre = textoEntre(g);
+    return `
+    <div class="fila pulsable" data-accion="editarGasto" data-id="${esc(g.id)}">
+      <div class="icono">${iconoCategoria(g.categoria)}</div>
+      <div class="cuerpo">
+        <div class="titulo">${esc(g.concepto || 'Gasto')}${g.reservaId ? ' <span class="chip gris">Reserva</span>' : ''}</div>
+        <div class="sub">Pagó ${esc(nombreEnGrupo(g.pagadoPorId))}${esc(original)}${entre ? ` · ${esc(entre)}` : ''}</div>
+      </div>
+      <div class="derecha" style="color:var(--texto);font-weight:600">${esc(dinero(g.importe))}</div>
+    </div>`;
+  }
   const reparto = Math.round(g.porcentajePagador ?? 50) !== 50 ? ` · reparto ${Math.round(g.porcentajePagador)}/${100 - Math.round(g.porcentajePagador)}` : '';
   return `
     <div class="fila pulsable" data-accion="editarGasto" data-id="${esc(g.id)}">
@@ -212,7 +304,8 @@ export function pintar(e) {
   actualizarDivisas();
   const gastos = gastosDe(e.id);
   const pagos = pagosDe(e.id);
-  let html = tarjetaResumen(e, gastos, pagos);
+  // En un grupo de amigos, las cuentas de todos (y sin «Saldar cuentas» de pareja).
+  let html = esGrupo() ? tarjetaGrupo(e, gastos, pagos) : tarjetaResumen(e, gastos, pagos);
   html += seccionCategorias(e, gastos);
 
   // Agrupados por día (el más reciente primero).
@@ -238,7 +331,7 @@ export function pintar(e) {
       <div class="fila">
         <div class="icono">🤝</div>
         <div class="cuerpo">
-          <div class="titulo">${esc(nombreDe(p.deId, sesion.miId))} → ${esc(nombreDe(p.aId, sesion.miId))}</div>
+          <div class="titulo">${esc(esGrupo() ? nombreEnGrupo(p.deId) : nombreDe(p.deId, sesion.miId))} → ${esc(esGrupo() ? nombreEnGrupo(p.aId) : nombreDe(p.aId, sesion.miId))}</div>
           <div class="sub">${esc(fechaLarga(p.fecha))}</div>
         </div>
         <div class="derecha">${esc(dinero(p.importe))}</div>
@@ -254,7 +347,111 @@ export function pintar(e) {
 
 // ----- Formulario de gasto --------------------------------------------------------------
 
+/**
+ * Gasto en un grupo de amigos: «¿Quién pagó?» y «Entre quiénes» (una casilla por persona,
+ * con «Todos» y «Solo yo»). Se guarda repartoEntre (ordenada) y porcentajePagador = 50.
+ */
+function abrirGastoGrupo(g, nuevo, e) {
+  const lista = [...new Set(['EUR', e.divisaDestino || 'EUR', g.codigoDivisa, ...DIVISAS])];
+  const todos = idsMiembros();
+  // Las personas: los miembros y, si un gasto antiguo tenía a alguien más, también.
+  const personas = [...new Set([...todos, ...(g.repartoEntre || []), g.pagadoPorId].filter(Boolean))];
+  const elegidos = new Set(nuevo ? todos : (g.repartoEntre?.length ? g.repartoEntre : participantes(g, todos)));
+  const idCasilla = (i) => `entre${i}`;
+  const seleccion = (v) => personas.filter((_, i) => v[idCasilla(i)]);
+  const importeEuros = (v) => {
+    const tasa = v.codigoDivisa === 'EUR' ? 1 : (v.tasaAEuros > 0 ? v.tasaAEuros : tasaAEuros(v.codigoDivisa) || 0);
+    return (v.importeOriginal || 0) * tasa;
+  };
+  const pie = (v) => {
+    const n = seleccion(v).length;
+    if (!n) return 'Elegid al menos a una persona.';
+    return `A cada uno le tocan ${dinero(redondear2(importeEuros(v) / n))} (${n} ${n === 1 ? 'persona' : 'personas'})`;
+  };
+  const casillas = personas.map((id, i) => ({
+    id: idCasilla(i), etiqueta: nombreEnGrupo(id, { conTu: true }), tipo: 'check', valor: elegidos.has(id)
+  }));
+  casillas[casillas.length - 1].ayudaDe = pie;
+
+  abrirFormulario({
+    titulo: nuevo ? 'Nuevo gasto' : 'Gasto',
+    campos: [
+      { id: 'concepto', etiqueta: 'Concepto', tipo: 'texto', valor: g.concepto, placeholder: 'Ej: Cena en Trastevere' },
+      { id: 'importeOriginal', etiqueta: 'Importe', tipo: 'numero', valor: g.importeOriginal || '' },
+      {
+        id: 'codigoDivisa', etiqueta: 'Divisa', tipo: 'select', valor: g.codigoDivisa, opciones: lista.map((d) => [d, d]),
+        alCambiar(v, poner) {
+          if (v.codigoDivisa === g.codigoDivisa && !nuevo) return;
+          const t = tasaAEuros(v.codigoDivisa);
+          if (t) poner('tasaAEuros', Math.round(t * 1e6) / 1e6);
+        }
+      },
+      {
+        id: 'tasaAEuros', etiqueta: '1 unidad = X €', tipo: 'numero', valor: g.tasaAEuros,
+        si: (v) => v.codigoDivisa !== 'EUR', ayuda: 'Tasa orientativa: corrígela si en el banco te cobraron otra.'
+      },
+      {
+        id: 'pagadoPorId', etiqueta: '¿Quién pagó?', tipo: 'select', valor: g.pagadoPorId || sesion.miId,
+        opciones: personas.map((id) => [id, nombreEnGrupo(id, { conTu: true })])
+      },
+      ...casillas,
+      { id: 'categoria', etiqueta: 'Categoría', tipo: 'select', valor: g.categoria, opciones: CATEGORIAS_GASTO.map(([c, i]) => [c, `${i} ${c}`]) },
+      { id: 'fecha', etiqueta: 'Día', tipo: 'fecha', valor: g.fecha }
+    ],
+    nota: g.reservaId ? 'Este gasto es el precio de una reserva: el importe se cambia desde Reservas.' : '',
+    alGuardar(v) {
+      if (!v.concepto) return 'Escribe el concepto.';
+      if (!(v.importeOriginal > 0)) return 'Pon el importe.';
+      const tasa = v.codigoDivisa === 'EUR' ? 1 : (v.tasaAEuros > 0 ? v.tasaAEuros : tasaAEuros(v.codigoDivisa));
+      if (!tasa) return 'Falta la tasa de cambio de esa divisa.';
+      const entre = seleccion(v);
+      if (!entre.length) return 'Elegid entre quiénes se reparte (al menos 1 persona).';
+      const fecha = v.fecha ? combinando(v.fecha, g.fecha || new Date()) : g.fecha;
+      const campos = {
+        concepto: v.concepto,
+        importeOriginal: redondear2(v.importeOriginal),
+        codigoDivisa: v.codigoDivisa,
+        tasaAEuros: tasa,
+        importe: redondear2(v.importeOriginal * tasa),
+        pagadoPorId: v.pagadoPorId,
+        repartoEntre: [...entre].sort(),
+        porcentajePagador: 50,
+        categoria: v.categoria,
+        fecha
+      };
+      if (nuevo) guardar('gastos', { ...g, ...campos });
+      else cambiar('gastos', g.id, campos);
+    },
+    alBorrar: nuevo ? null : () => {
+      if (!confirmar(`¿Borrar el gasto «${g.concepto}»?`)) return false;
+      borrarConDeshacer('gastos', g.id, 'Gasto borrado');
+    },
+    textoBorrar: 'Borrar gasto'
+  });
+
+  // «Entre quiénes»: título y los botones «Todos» y «Solo yo» encima de las casillas.
+  const m = document.getElementById('modal');
+  const primera = m.querySelector(`[data-campo="${idCasilla(0)}"]`);
+  if (!primera) return;
+  const cabeza = document.createElement('div');
+  cabeza.className = 'campo entre-quienes';
+  cabeza.innerHTML = `<span class="etiqueta-entre">Entre quiénes</span>
+    <button type="button" class="mini" data-entre="todos">Todos</button>
+    <button type="button" class="mini" data-entre="yo">Solo yo</button>`;
+  primera.before(cabeza);
+  cabeza.addEventListener('click', (ev) => {
+    const boton = ev.target.closest('[data-entre]');
+    if (!boton) return;
+    personas.forEach((id, i) => {
+      const caja = m.querySelector(`#f-${idCasilla(i)}`);
+      if (caja) caja.checked = boton.dataset.entre === 'todos' ? todos.includes(id) : id === sesion.miId;
+    });
+    m.querySelector('form').dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+
 function abrirGasto(g, nuevo, e) {
+  if (esGrupo()) return abrirGastoGrupo(g, nuevo, e);
   const lista = [...new Set(['EUR', e.divisaDestino || 'EUR', g.codigoDivisa, ...DIVISAS])];
   const personas = nube.miembros.length ? nube.miembros : [{ id: sesion.miId, nombre: sesion.miNombre }];
   abrirFormulario({
@@ -356,6 +553,16 @@ export const acciones = {
         guardar('pagos', nuevoPago(e.id, deId, aId, redondear2(v.importe)));
       }
     });
+  },
+
+  /** Grupo: «Luis → Ana 23,40 €» ya pagado: se apunta como un pago (como Saldar cuentas). */
+  pagadoGrupo(el) {
+    const importe = Number(el.dataset.importe);
+    if (!(importe > 0)) return;
+    const de = nombreEnGrupo(el.dataset.de);
+    const a = nombreEnGrupo(el.dataset.a);
+    if (!confirmar(`¿${de} ya le ha pagado ${dinero(importe)} a ${a}?\n\nSe apunta como un pago entre vosotros (no cuenta como gasto del viaje).`)) return;
+    guardar('pagos', nuevoPago(el.dataset.escapada, el.dataset.de, el.dataset.a, redondear2(importe)));
   },
 
   repartirPresupuesto(el) {

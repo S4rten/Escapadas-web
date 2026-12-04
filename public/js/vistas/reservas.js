@@ -6,7 +6,7 @@
 
 import {
   nube, vuelosDe, trenesDe, alojamientosDe, entradasDe, cochesDe, gastoDeReserva,
-  guardar, cambiar, borrar, borrarReserva, quitarCampos
+  guardar, cambiar, borrar, borrarReserva, quitarCampos, esGrupo
 } from '../nube.js';
 import {
   esc, hora, diaSemana, fechaCorta, dinero, enlaceSeguro, urlMapa, inicioDelDia, combinando,
@@ -28,7 +28,9 @@ const precio = (id) => {
   const g = gastoDeReserva(id);
   if (!g) return '';
   const n = Math.max(1, g.unidades || 1);
-  return n > 1 ? ` · ${dinero(g.importeOriginal / n, g.codigoDivisa)}/persona` : ` · ${dinero(g.importeOriginal, g.codigoDivisa)}`;
+  // En un grupo: entre cuántos se reparte (se elige en Gastos).
+  const entre = esGrupo() ? (g.repartoEntre?.length ? ` · entre ${g.repartoEntre.length}` : ' · entre todos') : '';
+  return (n > 1 ? ` · ${dinero(g.importeOriginal / n, g.codigoDivisa)}/persona` : ` · ${dinero(g.importeOriginal, g.codigoDivisa)}`) + entre;
 };
 
 /** Campos del precio para los formularios de reserva. `sugerido`: el precio que trae una opción. */
@@ -39,6 +41,21 @@ function camposPrecio(reservaId, sugerido = 0) {
   const porPersona = g ? redondear2(g.importeOriginal / personas) : sugerido;
   const gente = nube.miembros.length ? nube.miembros : [{ id: sesion.miId, nombre: sesion.miNombre }];
   const conPrecio = (v) => v.precio > 0;
+  // Grupo de amigos: solo «¿Quién pagó?» (se reparte entre todos; entre quiénes, en Gastos).
+  if (esGrupo()) {
+    return [
+      {
+        id: 'precio', etiqueta: `💶 Precio por persona en ${divisa} (opcional)`, tipo: 'numero', valor: porPersona || '',
+        ayuda: 'Va a Gastos como un gasto más (precio × personas) y cuenta para el presupuesto y las cuentas.'
+      },
+      { id: 'personas', etiqueta: 'Personas', tipo: 'numero', valor: personas, si: conPrecio },
+      {
+        id: 'pagadoPorId', etiqueta: '¿Quién pagó?', tipo: 'select', valor: g?.pagadoPorId || sesion.miId, si: conPrecio,
+        opciones: gente.map((m) => [m.id, m.id === sesion.miId ? `${m.nombre} (tú)` : m.nombre]),
+        ayuda: 'Se reparte entre todos. Para elegir entre quiénes, tocad el gasto en Gastos.'
+      }
+    ];
+  }
   return [
     {
       id: 'precio', etiqueta: `💶 Precio por persona en ${divisa} (opcional)`, tipo: 'numero', valor: porPersona || '',
