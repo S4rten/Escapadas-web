@@ -133,7 +133,27 @@ window.addEventListener('escapadas:fin-arrastre', () => {
 
 // ----- Repintado (conserva el campo en el que se está escribiendo) ---------------------
 
+// ----- El admin ha borrado el espacio (lápida `borrado: true`) -------------------------------
+let avisandoBorrado = false;
+
+function avisarEspacioBorrado() {
+  if (avisandoBorrado || !nube.espacioBorrado || !sesion.estaConfigurada) return;
+  avisandoBorrado = true;
+  const titulo = tituloEspacio(espacioAbierto());
+  // Después de pintar, para que la ventana no se cierre con el repintado.
+  setTimeout(async () => {
+    await elegir({
+      titulo: 'El admin ha borrado este espacio',
+      mensaje: `“${titulo}” ya no existe: sus viajes y datos se han borrado de la nube. Se quita de este dispositivo.`,
+      opciones: [{ texto: 'Entendido', valor: 'ok' }]
+    });
+    avisandoBorrado = false;
+    ajustes.quitarEspacioDeAqui();
+  }, 0);
+}
+
 function pintar() {
+  avisarEspacioBorrado();
   // Arrastrando un plan o eligiendo días: se repinta al soltar.
   if (document.body.dataset.arrastrando) {
     repintarAlSoltar = true;

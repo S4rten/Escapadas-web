@@ -11,7 +11,7 @@ import {
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
   doc, collection, query, where, setDoc, updateDoc, deleteDoc, getDocs, getDoc,
-  onSnapshot, writeBatch, deleteField, FieldPath, Timestamp, Bytes, arrayUnion, arrayRemove
+  onSnapshot, writeBatch, deleteField, FieldPath, Timestamp, Bytes, arrayUnion, arrayRemove, getDocsFromServer
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig } from './config.js';
 import { describir, claveFoto } from './modelos.js';
@@ -67,7 +67,11 @@ export const nube = {
   // Datos del espacio (parejas/{codigo}): tipo "pareja" | "grupo" | "empresa", título, emoji
   // y, en empresa, `gestores` (los uid de los accesos que mandan).
   // Política de gastos de la empresa: dietaDiaria y hotelNoche en euros (0 = sin límite).
-  espacio: { tipo: 'pareja', titulo: '', emoji: '', gestores: [], dietaDiaria: 0, hotelNoche: 0 },
+  // `admin`: el uid de quien creó el espacio (el único que puede borrarlo entero).
+  espacio: { tipo: 'pareja', titulo: '', emoji: '', gestores: [], dietaDiaria: 0, hotelNoche: 0, admin: '' },
+  // El admin ha borrado el espacio (lápida `borrado: true`): se avisa y se quita de aquí.
+  espacioBorrado: false,
+  borrandoEspacio: false,    // este navegador lo está borrando ahora mismo
   espacioLeido: false,       // ya llegó el documento del espacio
   accesoDenegado: false,
   pendientes: false,         // hay cambios sin subir
@@ -229,8 +233,117 @@ export const repartoEntreVarios = () => esGrupo() || esEmpresa();
 /** ¿Un acceso (uid) es gestor? */
 export const esGestorUid = (uid) => nube.espacio.gestores.includes(uid);
 
-/** ¿Este navegador manda? En pareja y grupo, siempre. */
-export const soyGestor = () => !esEmpresa() || esGestorUid(nube.uid);
+/** ¿Este navegador manda? En pareja y grupo, siempre. En empresa, los gestores y el admin. */
+export const soyGestor = () => !esEmpresa() || esGestorUid(nube.uid) || soyAdmin();
+
+// ----- Admin del espacio (como en el iPhone) ------------------------------------------------
+// `admin` es el uid de quien creó el espacio: el único que puede borrarlo entero.
+
+/** ¿Este navegador es el admin? */
+export const soyAdmin = () => !!nube.uid && nube.espacio.admin === nube.uid;
+
+/** Accesos en orden de antigüedad (empate: uid menor). */
+const porAntiguedad = (a, b) => (new Date(a.creadoEn || 0) - new Date(b.creadoEn || 0)) || String(a.id).localeCompare(String(b.id));
+
+/**
+ * Espacio antiguo sin admin (o cuyo admin ya no tiene acceso): «Hacerme admin» solo lo ve
+ * el acceso más antiguo y, en empresa, si es gestor.
+ */
+export function puedoHacermeAdmin() {
+  if (!nube.uid || !nube.espacioLeido || !nube.cargadas.has('accesos')) return false;
+  const admin = nube.espacio.admin;
+  if (admin && nube.datos.accesos.some((a) => a.id === admin)) return false;
+  const masAntiguo = [...nube.datos.accesos].sort(porAntiguedad)[0];
+  if (masAntiguo?.id !== nube.uid) return false;
+  return !esEmpresa() || esGestorUid(nube.uid);
+}
+
+export function hacermeAdmin() {
+  if (!puedoHacermeAdmin()) return;
+  if (nube.modoPrueba) {
+    nube.espacio = { ...nube.espacio, admin: nube.uid };
+    return cambiado();
+  }
+  updateDoc(base(), { admin: nube.uid }).catch((e) => fallo(e, 'hacerte admin'));
+}
+
+/** El admin pasa el admin a otro acceso (en empresa, además, lo hace gestor). */
+export function pasarAdmin(uid) {
+  if (!soyAdmin() || !uid || uid === nube.uid) return;
+  if (nube.modoPrueba) {
+    const gestores = esEmpresa() && !esGestorUid(uid) ? [...nube.espacio.gestores, uid] : nube.espacio.gestores;
+    nube.espacio = { ...nube.espacio, admin: uid, gestores };
+    return cambiado();
+  }
+  const campos = { admin: uid };
+  if (esEmpresa()) campos.gestores = arrayUnion(uid);
+  updateDoc(base(), campos).catch((e) => fallo(e, 'pasar el admin'));
+}
+
+/** ¿El doc del espacio es una lápida (`borrado: true`)? */
+export async function espacioBorradoEnNube(codigo) {
+  try {
+    const snap = await getDoc(base(codigo));
+    return snap.data()?.borrado === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Códigos que este navegador está borrando (para no avisarse a sí mismo de la lápida). */
+const borrandoAqui = new Set();
+
+/** Todo lo que cuelga del espacio (lo que borra «Borrar el espacio entero»). */
+const SUBCOLECCIONES_ESPACIO = [
+  'escapadas', 'vuelos', 'trenes', 'alojamientos', 'gastos', 'checklist', 'actividades', 'ideas', 'retos',
+  'fotos', 'pagos', 'fechasEspeciales', 'deseos', 'novedades', 'billetes', 'billetesDatos', 'opciones',
+  'huchas', 'aportaciones', 'entradas', 'regalos', 'coches', 'planes', 'visados', 'anticipos', 'miembros', 'solicitudes'
+];
+
+/**
+ * Borra el espacio entero (solo el admin, con conexión). Orden como en el iPhone:
+ * a) lápida con merge; b) todas las subcolecciones (del servidor, en lotes de ≤ 400);
+ * c) los accesos de los demás; d) lápida sin merge (sin datos); e) mi acceso.
+ * Si falla a medias, se puede volver a intentar (retoma). Devuelve true si terminó.
+ */
+export async function borrarEspacioEntero() {
+  if (!soyAdmin() || !nube.codigo) return false;
+  const codigo = nube.codigo;
+  const miUid = nube.uid;
+  borrandoAqui.add(codigo);
+  nube.borrandoEspacio = true;
+  cambiado();
+  try {
+    if (!nube.modoPrueba) {
+      const espacio = base(codigo);
+      const borrarEnLotes = async (refs) => {
+        for (let i = 0; i < refs.length; i += 400) {
+          const lote = writeBatch(db);
+          for (const r of refs.slice(i, i + 400)) lote.delete(r);
+          await lote.commit();
+        }
+      };
+      await setDoc(espacio, { borrado: true }, { merge: true });                                      // a
+      for (const c of SUBCOLECCIONES_ESPACIO) {                                                         // b
+        const snap = await getDocsFromServer(collection(db, 'parejas', codigo, c));
+        await borrarEnLotes(snap.docs.map((d) => d.ref));
+      }
+      const accesos = await getDocsFromServer(collection(db, 'parejas', codigo, 'accesos'));            // c
+      await borrarEnLotes(accesos.docs.filter((d) => d.id !== miUid).map((d) => d.ref));
+      await setDoc(espacio, { borrado: true, borradoEn: new Date() });                                  // d
+      await deleteDoc(doc(db, 'parejas', codigo, 'accesos', miUid));                                    // e
+    }
+    try { localStorage.removeItem(`escapadas_acceso_${codigo}_${miUid}`); } catch { /* sin almacenamiento */ }
+    return true;
+  } catch (e) {
+    console.error(e);
+    nube.borrandoEspacio = false;
+    nube.estado = 'error';
+    nube.mensajeError = `No se pudo borrar el espacio entero: ${e?.message || e}. Podéis volver a intentarlo: seguirá donde se quedó.`;
+    cambiado();
+    return false;
+  }
+}
 
 /** Hace o deja de hacer gestor a un acceso. Nunca deja la empresa sin gestores. */
 export function cambiarGestor(uid, gestor) {
@@ -317,6 +430,11 @@ export async function conectar(codigo, miId, miNombre, datosEspacio = null) {
       nube.mensajeError = mensajeAcceso(error);
       nube.accesoDenegado = esAccesoDenegado(error);
       cambiado();
+      // Sin permiso: ¿es que el admin lo ha borrado? (la lápida la puede leer cualquiera)
+      if (nube.accesoDenegado && await espacioBorradoEnNube(codigo) && nube.codigo === codigo) {
+        nube.espacioBorrado = true;
+        cambiado();
+      }
     }
     return;
   }
@@ -327,8 +445,10 @@ export async function conectar(codigo, miId, miNombre, datosEspacio = null) {
 
   registrarMiembro(miId, miNombre);
   if (datosEspacio) {
-    // Al crear una empresa, quien la crea es el primer gestor (en el mismo setDoc que el tipo).
-    const datos = datosEspacio.tipo === 'empresa' ? { ...datosEspacio, gestores: [nube.uid] } : datosEspacio;
+    // Quien crea el espacio es su admin; en una empresa, además, el primer gestor
+    // (todo en el mismo setDoc que el tipo).
+    const datos = { ...datosEspacio, admin: nube.uid };
+    if (datosEspacio.tipo === 'empresa') datos.gestores = [nube.uid];
     setDoc(base(codigo), datos, { merge: true }).catch((e) => fallo(e, 'guardar los datos del espacio'));
   }
 
@@ -344,8 +464,11 @@ export async function conectar(codigo, miId, miNombre, datosEspacio = null) {
       emoji: String(snap.data()?.emoji || ''),
       gestores: Array.isArray(snap.data()?.gestores) ? snap.data().gestores.map(String) : [],
       dietaDiaria: Math.max(0, Number(snap.data()?.dietaDiaria) || 0),
-      hotelNoche: Math.max(0, Number(snap.data()?.hotelNoche) || 0)
+      hotelNoche: Math.max(0, Number(snap.data()?.hotelNoche) || 0),
+      admin: String(snap.data()?.admin || '')
     };
+    // Lápida: el admin lo ha borrado (si no es este navegador el que lo está borrando).
+    if (snap.data()?.borrado === true && !borrandoAqui.has(codigo)) nube.espacioBorrado = true;
     nube.espacioLeido = true;
     espacioDelServidor = !snap.metadata.fromCache;
     revisarCierreAutomatico();
@@ -434,8 +557,10 @@ export function desconectar() {
   nube.solicitudes = [];
   nube.espacioCerrado = false;
   nube.cierreAutomatico = false;
-  nube.espacio = { tipo: 'pareja', titulo: '', emoji: '', gestores: [], dietaDiaria: 0, hotelNoche: 0 };
+  nube.espacio = { tipo: 'pareja', titulo: '', emoji: '', gestores: [], dietaDiaria: 0, hotelNoche: 0, admin: '' };
   nube.espacioLeido = false;
+  nube.espacioBorrado = false;
+  nube.borrandoEspacio = false;
   espacioDelServidor = false;
   miembrosDelServidor = false;
   cerrandoSolo = false;
@@ -625,7 +750,8 @@ export function cambiarCierre(cerrado) {
 }
 
 export function revocarAcceso(acceso) {
-  if (acceso.id === nube.uid) return;
+  // Nadie puede quitarle el acceso al admin.
+  if (acceso.id === nube.uid || acceso.id === nube.espacio.admin) return;
   borrar('accesos', acceso.id);
 }
 

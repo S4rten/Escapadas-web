@@ -5,7 +5,8 @@
 
 import {
   nube, registrarMiembro, cambiarCierre, revocarAcceso, desconectar, hayPareja, esGrupo, guardarDatosEspacio,
-  esEmpresa, soyGestor, esGestorUid, cambiarGestor
+  esEmpresa, soyGestor, esGestorUid, cambiarGestor,
+  soyAdmin, puedoHacermeAdmin, hacermeAdmin, pasarAdmin, borrarEspacioEntero
 } from '../nube.js';
 import { sesion, tituloEspacio, emojiEspacio } from '../sesion.js';
 import { esc, recortado, fechaMedia, fechaLarga, hora, dinero } from '../util.js';
@@ -54,6 +55,7 @@ export function pintar() {
   const empresa = esEmpresa();
   // En empresa solo un gestor cambia título/emoji, cierra el espacio y quita accesos.
   const manda = soyGestor();
+  const admin = soyAdmin();
   const varios = sesion.espacios.length > 1;
 
   return `
@@ -155,19 +157,27 @@ export function pintar() {
       ${accesos.map((a) => {
         const gestor = empresa && esGestorUid(a.id);
         const ultimoGestor = gestor && nube.espacio.gestores.length <= 1;
+        const esAdmin = a.id === nube.espacio.admin;
         return `
         <div class="fila">
           <div class="icono">${/navegador/i.test(a.nombre || '') ? '💻' : '📱'}</div>
           <div class="cuerpo">
-            <div class="titulo">${esc(a.nombre || 'Sin nombre')} ${gestor ? '<span class="chip">Gestor</span>' : ''}</div>
+            <div class="titulo">${esc(a.nombre || 'Sin nombre')} ${esAdmin ? '<span class="chip">Admin</span>' : ''} ${gestor ? '<span class="chip">Gestor</span>' : ''}</div>
             <div class="sub">Desde el ${esc(fechaMedia(a.creadoEn))}</div>
           </div>
           ${empresa && manda && !ultimoGestor
             ? `<button class="mini" data-accion="cambiarGestor" data-id="${esc(a.id)}" data-gestor="${gestor ? '0' : '1'}">${gestor ? 'Quitar gestor' : 'Hacer gestor'}</button>` : ''}
+          ${admin && !esAdmin ? `<button class="mini" data-accion="pasarAdmin" data-id="${esc(a.id)}">Hacer admin</button>` : ''}
           ${a.id === nube.uid ? '<span class="chip">Este navegador</span>'
-            : manda ? `<button class="mini peligro" data-accion="quitarAcceso" data-id="${esc(a.id)}">Quitar</button>` : ''}
+            : manda && !esAdmin ? `<button class="mini peligro" data-accion="quitarAcceso" data-id="${esc(a.id)}">Quitar</button>` : ''}
         </div>`;
       }).join('')}
+      ${puedoHacermeAdmin() ? `<div class="fila">
+        <div class="icono">🛡️</div>
+        <div class="cuerpo"><div class="titulo">Este espacio no tiene admin</div>
+          <div class="sub">El admin es el único que puede borrar el espacio entero.</div></div>
+        <button class="mini" data-accion="hacermeAdmin">Hacerme admin del espacio</button>
+      </div>` : ''}
     </div>
     ${empresa ? `<p class="nota">${manda
       ? 'Los gestores cierran el espacio, aceptan peticiones, quitan accesos, deciden quién viaja y pueden borrar viajes. Siempre queda al menos un gestor.'
@@ -195,11 +205,27 @@ export function pintar() {
     </div>
     <p class="nota">Las tasas son orientativas y se pueden corregir a mano en cada gasto.</p>
 
+    ${admin && navigator.onLine ? `
+    <h2>Admin del espacio</h2>
+    <div class="lista">
+      <div class="fila"><button class="peligro" data-accion="borrarEspacioEntero" ${nube.borrandoEspacio ? 'disabled' : ''}>${nube.borrandoEspacio ? 'Borrando el espacio…' : '🗑️ Borrar el espacio entero'}</button></div>
+    </div>
+    <p class="nota">Eres el admin. Borra de la nube todos los viajes, gastos, fotos, billetes y demás, y saca a todos: no se puede deshacer.</p>` : ''}
+
     <h2>Salir</h2>
     <div class="lista">
       <div class="fila"><button class="peligro" data-accion="salirEspacio">Salir de este espacio en este navegador</button></div>
     </div>
     <p class="nota">No borra ningún viaje: siguen en la nube y en los iPhones. Podrás volver a entrar con el código.${varios ? ' Se abrirá el siguiente espacio de la lista.' : ''}</p>`;
+}
+
+/** Quita el espacio abierto de este navegador y abre el siguiente (o la bienvenida). */
+export function quitarEspacioDeAqui() {
+  desconectar();
+  sesion.salir();
+  location.hash = '#/';
+  // Si queda otro espacio, se abre ese; si no, la bienvenida.
+  window.dispatchEvent(new Event(sesion.estaConfigurada ? 'escapadas:conectar' : 'escapadas:repintar'));
 }
 
 export const acciones = {
@@ -252,12 +278,32 @@ export const acciones = {
     window.dispatchEvent(new Event('escapadas:repintar'));
   },
   salirEspacio() {
-    if (!confirmar(`¿Salir de este espacio en este navegador?\n\nApunta el código ${sesion.codigo} antes de salir para poder volver a entrar.`)) return;
-    desconectar();
-    sesion.salir();
-    location.hash = '#/';
-    // Si queda otro espacio, se abre ese; si no, la bienvenida.
-    window.dispatchEvent(new Event(sesion.estaConfigurada ? 'escapadas:conectar' : 'escapadas:repintar'));
+    // El admin con más accesos: que antes pase el admin, o nadie podrá borrar el espacio.
+    const notaAdmin = soyAdmin() && nube.datos.accesos.some((a) => a.id !== nube.uid)
+      ? '\n\nEres el admin: antes pásaselo a otro iPhone en Seguridad o nadie podrá borrar el espacio.' : '';
+    if (!confirmar(`¿Salir de este espacio en este navegador?${notaAdmin}\n\nApunta el código ${sesion.codigo} antes de salir para poder volver a entrar.`)) return;
+    quitarEspacioDeAqui();
+  },
+  pasarAdmin(el) {
+    const a = nube.datos.accesos.find((x) => x.id === el.dataset.id);
+    if (!a || !soyAdmin()) return;
+    if (!confirmar(`¿Hacer admin a «${a.nombre || 'este dispositivo'}»?\n\nSerá el único que pueda borrar el espacio entero. Tú dejarás de poder hacerlo.`)) return;
+    pasarAdmin(a.id);
+  },
+  hacermeAdmin() {
+    if (!confirmar('¿Hacerte admin del espacio?\n\nSerás el único que pueda borrar el espacio entero.')) return;
+    hacermeAdmin();
+  },
+  async borrarEspacioEntero() {
+    if (!soyAdmin() || nube.borrandoEspacio) return;
+    if (!navigator.onLine) return aviso('Hace falta conexión para borrar el espacio');
+    const titulo = tituloEspacio(nube.espacio);
+    if (!confirmar(`¿Borrar el espacio «${titulo}» entero?\n\nSe borran de la nube todos los viajes, gastos, fotos, billetes y demás, y se saca a todos. No se puede deshacer.`)) return;
+    if (!confirmar(`¿Seguro? Es la última confirmación.\n\n«${titulo}» desaparecerá para todos los que lo usan.`)) return;
+    if (await borrarEspacioEntero()) {
+      quitarEspacioDeAqui();
+      aviso('Espacio borrado');
+    }
   },
   guardarPolitica() {
     if (!esEmpresa() || !soyGestor()) return;

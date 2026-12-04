@@ -4,7 +4,8 @@
 // ============================================================================
 
 import {
-  nube, consultarMiembros, mensajeAcceso, esAccesoDenegado, reiniciarPeticion, pedirEntrada, cancelarPeticion
+  nube, consultarMiembros, mensajeAcceso, esAccesoDenegado, reiniciarPeticion, pedirEntrada, cancelarPeticion,
+  espacioBorradoEnNube
 } from '../nube.js';
 import { sesion, normalizar, codigoValido, generarCodigo } from '../sesion.js';
 import { esc, recortado } from '../util.js';
@@ -157,6 +158,15 @@ async function continuar() {
     if (quien === 'nuevo') entrarYConectar(nombre, codigo);
     else entrarYConectar(quien.nombre, codigo, quien.id);
   } catch (error) {
+    // Sin permiso: ¿es que el admin lo ha borrado? Entonces no se pide permiso para entrar.
+    if (esAccesoDenegado(error) && await espacioBorradoEnNube(codigo)) {
+      estado.consultando = false;
+      estado.mensajeError = 'El admin ha borrado este espacio: sus viajes y datos se han borrado de la nube. Ya no se puede entrar con este código.';
+      estado.accesoDenegado = false;
+      estado.continuadoTrasPermiso = false;
+      repintar();
+      return;
+    }
     estado.consultando = false;
     estado.mensajeError = mensajeAcceso(error);
     estado.accesoDenegado = esAccesoDenegado(error);
