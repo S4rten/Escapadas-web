@@ -3,7 +3,8 @@
 // y pagos para saldar (como VistaGastos.swift y VistaSaldar.swift).
 // ============================================================================
 
-import { nube, gastosDe, pagosDe, guardar, cambiar, borrar, nombreDe, nombreDePareja, reemplazarCampos, esGrupo } from '../nube.js';
+import { nube, gastosDe, pagosDe, guardar, cambiar, borrar, nombreDe, nombreDePareja, reemplazarCampos, repartoEntreVarios, esEmpresa } from '../nube.js';
+import * as empresa from './gastosEmpresa.js';
 import { sesion } from '../sesion.js';
 import { esc, dinero, fechaLarga, inicioDelDia, redondear2, combinando } from '../util.js';
 import {
@@ -130,7 +131,7 @@ function tarjetaGrupo(e, gastos, pagos) {
 
 function filaGasto(g) {
   const original = g.codigoDivisa && g.codigoDivisa !== 'EUR' ? ` · ${dinero(g.importeOriginal, g.codigoDivisa)}` : '';
-  if (esGrupo()) {
+  if (repartoEntreVarios()) {
     const entre = textoEntre(g);
     return `
     <div class="fila pulsable" data-accion="editarGasto" data-id="${esc(g.id)}">
@@ -304,8 +305,13 @@ export function pintar(e) {
   actualizarDivisas();
   const gastos = gastosDe(e.id);
   const pagos = pagosDe(e.id);
+  // Empresa: aprobación, liquidación con la empresa, anticipos y CSV (gastosEmpresa.js).
+  const deEmpresa = esEmpresa();
+  const ctx = deEmpresa ? empresa.contexto(e) : null;
+  const pintarFila = deEmpresa ? (g) => empresa.fila(g, ctx) : filaGasto;
   // En un grupo de amigos, las cuentas de todos (y sin «Saldar cuentas» de pareja).
-  let html = esGrupo() ? tarjetaGrupo(e, gastos, pagos) : tarjetaResumen(e, gastos, pagos);
+  let html = deEmpresa ? empresa.tarjeta(e, ctx)
+    : repartoEntreVarios() ? tarjetaGrupo(e, gastos, pagos) : tarjetaResumen(e, gastos, pagos);
   html += seccionCategorias(e, gastos);
 
   // Agrupados por día (el más reciente primero).
@@ -323,15 +329,16 @@ export function pintar(e) {
     const dia = diaDelViaje(e, fecha);
     const total = lista.reduce((t, g) => t + g.importe, 0);
     html += `<h2>${dia ? `Día ${dia} · ` : ''}${esc(fechaLarga(fecha))}<span style="float:right;text-transform:none">${esc(dinero(total))}</span></h2>
-      <div class="lista">${lista.map(filaGasto).join('')}</div>`;
+      <div class="lista">${lista.map(pintarFila).join('')}</div>`;
   }
 
-  if (pagos.length) {
+  if (deEmpresa) html += empresa.seccionAnticipos(e);
+  if (pagos.length && !deEmpresa) {
     html += `<h2>Pagos entre vosotros</h2><div class="lista">${pagos.map((p) => `
       <div class="fila">
         <div class="icono">🤝</div>
         <div class="cuerpo">
-          <div class="titulo">${esc(esGrupo() ? nombreEnGrupo(p.deId) : nombreDe(p.deId, sesion.miId))} → ${esc(esGrupo() ? nombreEnGrupo(p.aId) : nombreDe(p.aId, sesion.miId))}</div>
+          <div class="titulo">${esc(repartoEntreVarios() ? nombreEnGrupo(p.deId) : nombreDe(p.deId, sesion.miId))} → ${esc(repartoEntreVarios() ? nombreEnGrupo(p.aId) : nombreDe(p.aId, sesion.miId))}</div>
           <div class="sub">${esc(fechaLarga(p.fecha))}</div>
         </div>
         <div class="derecha">${esc(dinero(p.importe))}</div>
@@ -451,7 +458,8 @@ function abrirGastoGrupo(g, nuevo, e) {
 }
 
 function abrirGasto(g, nuevo, e) {
-  if (esGrupo()) return abrirGastoGrupo(g, nuevo, e);
+  if (esEmpresa()) return empresa.abrirGasto(g, nuevo, e);
+  if (repartoEntreVarios()) return abrirGastoGrupo(g, nuevo, e);
   const lista = [...new Set(['EUR', e.divisaDestino || 'EUR', g.codigoDivisa, ...DIVISAS])];
   const personas = nube.miembros.length ? nube.miembros : [{ id: sesion.miId, nombre: sesion.miNombre }];
   abrirFormulario({
@@ -512,6 +520,8 @@ function abrirGasto(g, nuevo, e) {
 }
 
 export const acciones = {
+  ...empresa.acciones,
+
   nuevoGasto(el) {
     const e = nube.datos.escapadas.find((x) => x.id === el.dataset.escapada);
     if (!e) return;

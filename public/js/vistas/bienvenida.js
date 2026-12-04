@@ -18,7 +18,7 @@ const estado = {
   mensajeError: '',
   accesoDenegado: false,
   continuadoTrasPermiso: false,
-  tipo: 'pareja',               // al crear: pareja | grupo
+  tipo: 'pareja',               // al crear: pareja | grupo | empresa
   anadiendo: false              // añadiendo otro espacio (ya hay alguno abierto)
 };
 
@@ -43,6 +43,15 @@ export function pintar({ anadiendo = false } = {}) {
 
   const crear = estado.modo === 'crear';
   const grupo = estado.tipo === 'grupo';
+  const empresa = estado.tipo === 'empresa';
+  const pareja = !grupo && !empresa;
+  // Lo que cambia según el tipo: emoji y título de siempre, la explicación y quién escribe el código.
+  const porDefecto = empresa ? ['💼', 'Viajes de empresa'] : grupo ? ['🍻', 'Escapadas con amigos'] : ['💑', 'Nuestras escapadas'];
+  const explicacion = empresa
+    ? 'Para viajes de trabajo: los gastos se reparten entre varias personas y tú serás el primer gestor (decides quién viaja, sigues los visados y cierras el espacio).'
+    : grupo
+      ? 'En un grupo, los gastos se reparten entre varias personas y se calcula quién paga a quién.'
+      : 'Para los dos: los gastos se reparten entre vosotros.';
   return `
     ${anadiendo ? '<a class="enlace" href="#/" style="display:inline-block;margin-top:16px">‹ Volver</a>' : ''}
     <div class="bienvenida">
@@ -66,19 +75,18 @@ export function pintar({ anadiendo = false } = {}) {
       </div>
       ${crear ? `
         <div class="segmentado" role="group" aria-label="Tipo de espacio">
-          <button type="button" class="${!grupo ? 'activa' : ''}" data-accion="bvTipo" data-tipo="pareja" aria-pressed="${!grupo}">💑 En pareja</button>
+          <button type="button" class="${pareja ? 'activa' : ''}" data-accion="bvTipo" data-tipo="pareja" aria-pressed="${pareja}">💑 En pareja</button>
           <button type="button" class="${grupo ? 'activa' : ''}" data-accion="bvTipo" data-tipo="grupo" aria-pressed="${grupo}">🍻 Grupo de amigos</button>
+          <button type="button" class="${empresa ? 'activa' : ''}" data-accion="bvTipo" data-tipo="empresa" aria-pressed="${empresa}">💼 Empresa</button>
         </div>
         <div class="en-linea" style="margin-bottom:10px">
-          <input type="text" id="bv-emoji" data-conservar placeholder="${grupo ? '🍻' : '💑'}" maxlength="4" aria-label="Emoji (opcional)" style="width:64px;text-align:center">
-          <input type="text" id="bv-titulo" data-conservar placeholder="${grupo ? 'Escapadas con amigos' : 'Nuestras escapadas'}" aria-label="Título (opcional)">
+          <input type="text" id="bv-emoji" data-conservar placeholder="${porDefecto[0]}" maxlength="4" aria-label="Emoji (opcional)" style="width:64px;text-align:center">
+          <input type="text" id="bv-titulo" data-conservar placeholder="${porDefecto[1]}" aria-label="Título (opcional)">
         </div>
-        <p class="nota" style="margin-top:0">${grupo
-          ? 'En un grupo, los gastos se reparten entre varias personas y se calcula quién paga a quién.'
-          : 'Para los dos: los gastos se reparten entre vosotros.'} El título y el emoji son opcionales.</p>
+        <p class="nota" style="margin-top:0">${explicacion} El título y el emoji son opcionales.</p>
         <div class="nota" style="margin:0 0 6px">Código del espacio</div>
         <div class="codigo">${esc(estado.codigoNuevo)}</div>
-        <p class="nota">${grupo ? 'Los demás' : 'Tu pareja'} tendrá${grupo ? 'n' : ''} que escribir este código. Podrás volver a verlo en Ajustes.</p>
+        <p class="nota">${pareja ? 'Tu pareja tendrá' : 'Los demás tendrán'} que escribir este código. Podrás volver a verlo en Ajustes.</p>
       ` : `
         <input type="text" id="bv-codigo" data-conservar placeholder="Código (ej: K7QM-X2PD-9TRW)" autocomplete="off" autocapitalize="characters" spellcheck="false" style="font-family:ui-monospace,monospace" data-enter="bvContinuar">
         <p class="nota">Es el mismo código que usáis en los iPhones: lo veis en Ajustes › Código del espacio.</p>
@@ -164,7 +172,7 @@ export const acciones = {
     repintar();
   },
   bvTipo(el) {
-    estado.tipo = el.dataset.tipo === 'grupo' ? 'grupo' : 'pareja';
+    estado.tipo = ['grupo', 'empresa'].includes(el.dataset.tipo) ? el.dataset.tipo : 'pareja';
     repintar();
   },
   bvContinuar: continuar,

@@ -4,7 +4,8 @@
 // ============================================================================
 
 import {
-  nube, solicitudesPendientes, aceptarSolicitud, rechazarSolicitud, guardar, cambiar, votar, quitarCampos
+  nube, solicitudesPendientes, aceptarSolicitud, rechazarSolicitud, guardar, cambiar, votar, quitarCampos,
+  esEmpresa, soyGestor
 } from '../nube.js';
 import { localizarDestino, monedaDePais } from '../geo.js';
 import { sesion } from '../sesion.js';
@@ -50,7 +51,8 @@ export function htmlPedirEntrada(accionPedir, accionCancelar) {
 
 export function htmlSolicitudes() {
   const lista = solicitudesPendientes();
-  if (!lista.length) return '';
+  // En empresa solo un gestor contesta las peticiones.
+  if (!lista.length || !soyGestor()) return '';
   return lista.map((s) => `
     <div class="tarjeta">
       <h3>📱 Un dispositivo quiere entrar</h3>
@@ -93,8 +95,31 @@ export function abrirFormularioEscapada(existente, alCrear, sugerido = {}) {
   ];
   if (!presupuestoEditable) campos.splice(5, 1);
 
+  // ----- Espacio de empresa: sin sorpresa y con «Quién viaja» (solo lo cambia un gestor) -----
+  const empresa = esEmpresa();
+  const conSorpresa = !empresa || !!e.esSorpresa;
+  if (!conSorpresa) {
+    for (const id of ['esSorpresa', 'pistaSorpresa', 'diasRevelarAntes']) campos.splice(campos.findIndex((c) => c.id === id), 1);
+  }
+  const editaViajeros = empresa && soyGestor();
+  const miembrosIds = nube.miembros.map((m) => m.id);
+  const viajerosAntes = Array.isArray(e.viajeros) ? e.viajeros.filter(Boolean) : [];
+  // Las personas: el equipo y, si alguien ya no está pero viajaba, también.
+  const personas = [...new Set([...miembrosIds, ...viajerosAntes])];
+  const nombrePersona = (id) => {
+    const n = nube.miembros.find((m) => m.id === id)?.nombre || 'Sin nombre';
+    return id === sesion.miId ? `${n} (tú)` : n;
+  };
+  const idViaja = (i) => `viaja${i}`;
+  if (editaViajeros) {
+    campos.push({ id: 'todoEquipo', etiqueta: 'Todo el equipo', tipo: 'check', valor: !viajerosAntes.length });
+    personas.forEach((id, i) => campos.push({
+      id: idViaja(i), etiqueta: nombrePersona(id), tipo: 'check', valor: viajerosAntes.includes(id), si: (v) => !v.todoEquipo
+    }));
+  }
+
   abrirFormulario({
-    titulo: existente ? 'Editar escapada' : 'Nueva escapada',
+    titulo: empresa ? (existente ? 'Editar viaje' : 'Nuevo viaje') : (existente ? 'Editar escapada' : 'Nueva escapada'),
     campos,
     textoGuardar: existente ? 'Guardar' : 'Crear',
     alGuardar(v) {
@@ -106,11 +131,20 @@ export function abrirFormularioEscapada(existente, alCrear, sugerido = {}) {
         destino: v.destino,
         icono: v.icono,
         fechaInicio: inicioDelDia(v.fechaInicio),
-        fechaFin: inicioDelDia(v.fechaFin),
-        esSorpresa: v.esSorpresa,
-        pistaSorpresa: v.esSorpresa ? (v.pistaSorpresa || '') : '',
-        diasRevelarAntes: v.esSorpresa ? Number(v.diasRevelarAntes || 0) : 0
+        fechaFin: inicioDelDia(v.fechaFin)
       };
+      if (conSorpresa) {
+        campos.esSorpresa = v.esSorpresa;
+        campos.pistaSorpresa = v.esSorpresa ? (v.pistaSorpresa || '') : '';
+        campos.diasRevelarAntes = v.esSorpresa ? Number(v.diasRevelarAntes || 0) : 0;
+      }
+      if (editaViajeros) {
+        const elegidos = v.todoEquipo ? [] : personas.filter((_, i) => v[idViaja(i)]).sort();
+        if (!v.todoEquipo && !elegidos.length) return 'Marca quién viaja (o «Todo el equipo»).';
+        campos.viajeros = elegidos;
+      } else if (empresa && !existente) {
+        campos.viajeros = [];      // un viaje creado por quien no es gestor: todo el equipo
+      }
       if (presupuestoEditable) campos.presupuesto = Math.max(0, v.presupuesto || 0);
       if (existente) {
         cambiar('escapadas', e.id, campos);
@@ -124,6 +158,21 @@ export function abrirFormularioEscapada(existente, alCrear, sugerido = {}) {
       else if (!v.destino && existente?.latitud != null) quitarCampos('escapadas', e.id, ['latitud', 'longitud']);
     }
   });
+
+  // «Quién viaja»: el título encima del interruptor (gestor) o, si no eres gestor, quién va.
+  if (!empresa) return;
+  const m = document.getElementById('modal');
+  const cabeza = document.createElement('div');
+  cabeza.className = 'campo entre-quienes';
+  if (editaViajeros) {
+    cabeza.innerHTML = '<span class="etiqueta-entre">Quién viaja</span>';
+    m.querySelector('[data-campo="todoEquipo"]')?.before(cabeza);
+  } else {
+    const quien = viajerosAntes.length ? viajerosAntes.map(nombrePersona).join(', ') : 'Todo el equipo';
+    cabeza.innerHTML = `<span class="etiqueta-entre">Quién viaja</span><span class="nota" style="margin:0">${esc(quien)} · solo lo cambia un gestor</span>`;
+    const ultimo = [...m.querySelectorAll('[data-campo]')].pop();
+    ultimo?.after(cabeza);
+  }
 }
 
 /** Localiza el destino y guarda coordenadas, país y moneda (si no se encuentra, quita lo antiguo). */
@@ -165,11 +214,11 @@ export const accionesComunes = {
   },
   aceptarSolicitud(el) {
     const s = nube.solicitudes.find((x) => x.id === el.dataset.id);
-    if (s && confirmar(`¿Dejar entrar a «${s.nombre}»?\n\nSí, solo si en su pantalla sale el ${s.numero}.`)) aceptarSolicitud(s);
+    if (s && soyGestor() && confirmar(`¿Dejar entrar a «${s.nombre}»?\n\nSí, solo si en su pantalla sale el ${s.numero}.`)) aceptarSolicitud(s);
   },
   rechazarSolicitud(el) {
     const s = nube.solicitudes.find((x) => x.id === el.dataset.id);
-    if (s) rechazarSolicitud(s);
+    if (s && soyGestor()) rechazarSolicitud(s);
   }
 };
 

@@ -4,7 +4,7 @@
 // sección debajo. Cada pestaña está en su propio archivo (como VistaDetalle.swift).
 // ============================================================================
 
-import { nube, escapada as buscarEscapada, borrarEscapada, cambiar } from '../nube.js';
+import { nube, escapada as buscarEscapada, borrarEscapada, cambiar, esEmpresa, soyGestor } from '../nube.js';
 import { sesion } from '../sesion.js';
 import { esc, fechaLarga } from '../util.js';
 import {
@@ -23,6 +23,8 @@ import * as yAhoraQue from './yAhoraQue.js';
 import * as necesito from './necesito.js';
 import * as paradas from './paradas.js';
 import * as revistaViaje from './revistaViaje.js';
+import * as visados from './visados.js';
+import * as itinerario from './itinerario.js';
 import { vaisEnCoche } from '../zonasTrafico.js';
 import { htmlFoto, htmlCredito, archivoFoto, colorViaje, estadoViaje, htmlEstrellas } from './revista.js';
 
@@ -33,8 +35,21 @@ const HERRAMIENTAS = {
   necesito: ['🆘', 'Necesito…', (e, extra) => necesito.pintar(e, extra)],
   paradas: ['🚗', 'Paradas por el camino', (e) => paradas.pintar(e)],
   // La revista del viaje (como en el iPhone): portada para descargar o guardar en PDF.
-  revista: ['📰', 'La revista del viaje', (e) => revistaViaje.pintar(e)]
+  revista: ['📰', 'La revista del viaje', (e) => revistaViaje.pintar(e)],
+  // Espacios de empresa: el estado del visado de cada viajero.
+  visados: ['🛂', 'Visados', (e) => visados.pintar(e)],
+  // Espacios de empresa: el itinerario de cada viajero (PDF, texto o copiar).
+  itinerario: ['🧳', 'Itinerario del viajero (PDF)', (e) => itinerario.pintar(e)]
 };
+
+/** Herramientas que solo tiene un espacio de empresa. */
+const SOLO_EMPRESA = ['visados', 'itinerario'];
+
+/** En empresa no hay lo lúdico (¿Y ahora qué?, revista, Retos, Recuerdo); sí Visados. */
+const LUDICAS = ['yahoraque', 'revista', 'retos', 'recuerdo'];
+
+/** Nombres de las pestañas en un espacio de empresa. */
+const NOMBRES_EMPRESA = { plan: 'Agenda', lista: 'Checklist' };
 
 const PESTANAS = [
   ['plan', 'Plan'],
@@ -50,12 +65,16 @@ const PESTANAS = [
 function herramientas(e) {
   const ruta = (h) => `#/e/${encodeURIComponent(e.id)}/${h}`;
   const boton = (h, extra = '') => `<a class="pildora" href="${ruta(h)}${extra}">${HERRAMIENTAS[h][0]} ${HERRAMIENTAS[h][1]}</a>`;
+  const empresa = esEmpresa();
   let html = boton('revision');
   if (!yaVivida(e)) {
-    html += boton('yahoraque') + boton('necesito', '/bano');
+    html += (empresa ? boton('visados') : boton('yahoraque')) + boton('necesito', '/bano');
     if (vaisEnCoche(e)) html += boton('paradas');
+  } else if (empresa) {
+    html += boton('visados');
   }
-  html += boton('revista');
+  // Empresa: el itinerario del viajero (en lugar de la revista).
+  html += empresa ? boton('itinerario') : boton('revista');
   return html;
 }
 
@@ -79,7 +98,7 @@ function portada(e, oculto) {
           ${oculto ? '' : `<div class="pildoras">
             <button class="pildora principal" data-accion="editarEscapada" data-id="${esc(e.id)}">✏️ Editar</button>
             ${herramientas(e)}
-            <button class="pildora peligro" data-accion="borrarEscapada" data-id="${esc(e.id)}">🗑️ Eliminar</button>
+            ${soyGestor() ? `<button class="pildora peligro" data-accion="borrarEscapada" data-id="${esc(e.id)}">🗑️ Eliminar</button>` : ''}
           </div>`}
         </div>
       </div>
@@ -96,7 +115,8 @@ export function pintar(id, pestana, extra) {
   const oculto = sorpresaOculta(e, sesion.miId);
 
   // Herramientas (revisión, ¿y ahora qué?, necesito, paradas): pantalla propia.
-  if (HERRAMIENTAS[pestana] && !oculto) {
+  const empresa = esEmpresa();
+  if (HERRAMIENTAS[pestana] && !oculto && (empresa ? !LUDICAS.includes(pestana) : !SOLO_EMPRESA.includes(pestana))) {
     const [icono, titulo, pintarHerramienta] = HERRAMIENTAS[pestana];
     return `<div class="lectura">
         <p style="margin:0 0 8px"><a href="#/e/${encodeURIComponent(e.id)}/plan">‹ ${esc(e.titulo)}</a></p>
@@ -118,14 +138,16 @@ export function pintar(id, pestana, extra) {
       </div>`;
   }
 
-  const visibles = PESTANAS.filter(([p]) => p !== 'recuerdo' || yaVivida(e));
+  const visibles = PESTANAS.filter(([p]) => (p !== 'recuerdo' || yaVivida(e)) && !(empresa && LUDICAS.includes(p)));
   const activa = visibles.some(([p]) => p === pestana) ? pestana : 'plan';
+  // En empresa, «Plan» se lee «Agenda» y «Lista», «Checklist» (solo el texto; las rutas, iguales).
+  const textoPestana = (p, t) => (empresa ? NOMBRES_EMPRESA[p] || t : t);
   html += `<nav class="indice"><div class="dentro">${visibles.map(([p, t]) =>
-    `<a href="#/e/${encodeURIComponent(e.id)}/${p}" class="${p === activa ? 'activa' : ''}">${t}</a>`).join('')}</div></nav>`;
+    `<a href="#/e/${encodeURIComponent(e.id)}/${p}" class="${p === activa ? 'activa' : ''}">${textoPestana(p, t)}</a>`).join('')}</div></nav>`;
 
   if (nube.estado === 'error' && nube.mensajeError) html += `<div class="banner error">${esc(nube.mensajeError)}</div>`;
   // Aviso rojo si la revisión encuentra algo importante (cerca del viaje o durante).
-  html += `<div class="lectura">${revision.htmlAviso(e)}</div>`;
+  html += `<div class="lectura">${revision.htmlAviso(e)}${visados.htmlAviso(e)}</div>`;
 
   switch (activa) {
     case 'reservas': return html + `<div class="lectura">${reservas.pintar(e)}</div>`;
@@ -174,6 +196,8 @@ export const acciones = {
   ...necesito.acciones,
   ...paradas.acciones,
   ...revistaViaje.acciones,
+  ...visados.acciones,
+  ...itinerario.acciones,
 
   editarEscapada(el) {
     const e = buscarEscapada(el.dataset.id);
@@ -182,7 +206,7 @@ export const acciones = {
 
   async borrarEscapada(el) {
     const e = buscarEscapada(el.dataset.id);
-    if (!e) return;
+    if (!e || !soyGestor()) return;
     if (!confirmar(`¿Eliminar «${e.titulo}»?\n\nSe borrará para los dos, con sus planes, reservas, gastos, fotos y listas. No se puede deshacer.`)) return;
     location.hash = '#/';
     await borrarEscapada(e);

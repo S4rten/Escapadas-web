@@ -9,7 +9,7 @@
 //  · El «＋» de Próximas pregunta: nueva escapada o nuevo plan de un día.
 // ============================================================================
 
-import { nube, guardar, cambiar, borrar } from '../nube.js';
+import { nube, guardar, cambiar, borrar, esEmpresa } from '../nube.js';
 import { sesion } from '../sesion.js';
 import { esc, recortado, inicioDelDia, sumarDias, diasEntre, nuevoId, urlMapa, aInputHora } from '../util.js';
 import { textoCuandoPlan } from '../modelos.js';
@@ -593,7 +593,8 @@ export function abrirFormularioPlan(existente = null) {
         opciones: HORAS_REVELAR.map((h) => [String(h), h === 24 ? '1 día antes' : h === 48 ? '2 días antes' : `${h} h antes`])
       },
       { id: 'pistaSorpresa', etiqueta: 'Pista (opcional)', tipo: 'texto', valor: p.pistaSorpresa || '', placeholder: 'Ponte zapatos cómodos…', si: (v) => v.esSorpresa }
-    ],
+    // En un espacio de empresa no hay sorpresas (salvo un plan que ya lo fuera).
+    ].filter((c) => !esEmpresa() || p.esSorpresa || !['esSorpresa', 'horasRevelarAntes', 'pistaSorpresa'].includes(c.id)),
     alGuardar(v) {
       const error = validar(v);
       if (error) return error;

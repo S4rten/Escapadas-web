@@ -13,7 +13,7 @@
 // repinta: se repinta al soltar, para no cortar el arrastre.
 // ============================================================================
 
-import { nube, iniciar, conectar, alCambiar } from './nube.js';
+import { nube, iniciar, conectar, alCambiar, esEmpresa } from './nube.js';
 import { sesion, tituloEspacio, emojiEspacio } from './sesion.js';
 import { esc } from './util.js';
 import { elegir } from './ui.js';
@@ -31,10 +31,14 @@ import * as billetes from './vistas/billetes.js';
 import * as calendario from './vistas/calendario.js';
 import * as pasaporte from './vistas/pasaporte.js';
 import * as planesSueltos from './vistas/planes.js';
+import * as visados from './vistas/visados.js';
 
 import { accionesComunes } from './vistas/comunes.js';
 
-const vistas = [bienvenida, proximas, detalle, ajustes, deseos, hucha, fechas, mapa, estadisticas, billetes, calendario, pasaporte, planesSueltos];
+const vistas = [bienvenida, proximas, detalle, ajustes, deseos, hucha, fechas, mapa, estadisticas, billetes, calendario, pasaporte, planesSueltos, visados];
+
+/** Pantallas lúdicas que un espacio de empresa no tiene (se va a Próximas). */
+const LUDICAS_EMPRESA = ['deseos', 'huchas', 'hucha', 'pasaporte', 'anuario'];
 const acciones = Object.assign({}, accionesComunes, ...vistas.map((v) => v.acciones || {}));
 
 // ----- Varios espacios (como en el iPhone) ------------------------------------------------
@@ -52,7 +56,7 @@ function cambiarAEspacio(codigo) {
 acciones.elegirEspacio = async () => {
   const opciones = [
     ...sesion.espacios.map((e) => ({
-      texto: `${e.codigo === sesion.codigo ? '✓ ' : ''}${emojiEspacio(e)} ${tituloEspacio(e)}${e.tipo === 'grupo' ? ' · grupo' : ''}`,
+      texto: `${e.codigo === sesion.codigo ? '✓ ' : ''}${emojiEspacio(e)} ${tituloEspacio(e)}${e.tipo === 'grupo' ? ' · grupo' : e.tipo === 'empresa' ? ' · empresa' : ''}`,
       valor: e.codigo
     })),
     { texto: '＋ Añadir otro espacio', valor: '__nuevo' }
@@ -107,7 +111,7 @@ function pintarBarra(partes) {
         <a href="#/calendario" class="${activa('calendario')}">Calendario</a>
         <a href="#/mapa" class="${activa('mapa')}">Mapa</a>
         <a href="#/recuerdos" class="${['recuerdos', 'estadisticas', 'pasaporte', 'anuario'].includes(seccion) ? 'activa' : ''}">Recuerdos</a>
-        <a href="#/deseos" class="${activa('deseos')}">Deseos</a>
+        ${esEmpresa() ? '' : `<a href="#/deseos" class="${activa('deseos')}">Deseos</a>`}
         <a href="#/ajustes" class="${['ajustes', 'fechas'].includes(seccion) ? 'activa' : ''}" title="Ajustes">⚙️</a>
       </nav>
     </div>`;
@@ -149,6 +153,11 @@ function pintar() {
   } else if (partes[0] === 'espacio-nuevo') {
     // Añadir otro espacio (crear o unirse) sin salir del actual.
     html = bienvenida.pintar({ anadiendo: true });
+  } else if (esEmpresa() && LUDICAS_EMPRESA.includes(partes[0])) {
+    // Empresa: sin deseos, huchas, pasaporte ni anuario.
+    html = proximas.pintar();
+  } else if (partes[0] === 'visados') {
+    html = visados.pintarPanel();
   } else if (partes[0] === 'e' && partes[1]) {
     html = detalle.pintar(partes[1], partes[2] || 'plan', partes[3]);
   } else if (partes[0] === 'ajustes') {
@@ -219,7 +228,7 @@ function pintar() {
   // La ventana de billetes, si está abierta (billetes.js).
   billetes.refrescar();
   // ¡Sello conseguido!: si acaba de terminar una escapada, cae su sello (pasaporte.js).
-  pasaporte.revisarSellos();
+  if (!esEmpresa()) pasaporte.revisarSellos();
 }
 
 // ----- Acciones: cualquier elemento con data-accion="nombre" ---------------------------
@@ -303,7 +312,7 @@ let rutaAnterior = location.hash;
 window.addEventListener('hashchange', () => {
   // Al cambiar de pantalla se sube arriba; al cambiar de pestaña del viaje, no.
   // Las herramientas del viaje (revisión, ¿y ahora qué?, necesito, paradas, revista) son pantallas nuevas.
-  const herramienta = (h) => ['revision', 'yahoraque', 'necesito', 'paradas', 'revista'].includes(h.split('/')[3]);
+  const herramienta = (h) => ['revision', 'yahoraque', 'necesito', 'paradas', 'revista', 'visados', 'itinerario'].includes(h.split('/')[3]);
   const misma = rutaAnterior.split('/').slice(0, 3).join('/') === location.hash.split('/').slice(0, 3).join('/')
     && herramienta(rutaAnterior) === herramienta(location.hash);
   const anterior = rutaAnterior;

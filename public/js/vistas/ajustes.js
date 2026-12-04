@@ -4,10 +4,11 @@
 // ============================================================================
 
 import {
-  nube, registrarMiembro, cambiarCierre, revocarAcceso, desconectar, hayPareja, esGrupo, guardarDatosEspacio
+  nube, registrarMiembro, cambiarCierre, revocarAcceso, desconectar, hayPareja, esGrupo, guardarDatosEspacio,
+  esEmpresa, soyGestor, esGestorUid, cambiarGestor
 } from '../nube.js';
 import { sesion, tituloEspacio, emojiEspacio } from '../sesion.js';
-import { esc, recortado, fechaMedia, fechaLarga, hora } from '../util.js';
+import { esc, recortado, fechaMedia, fechaLarga, hora, dinero } from '../util.js';
 import { confirmar, aviso } from '../ui.js';
 import { htmlSolicitudes } from './comunes.js';
 import { divisas, actualizarDivisas } from '../divisas.js';
@@ -21,11 +22,38 @@ function textoEstado() {
   return ['var(--naranja)', 'Conectando…'];
 }
 
+/** Empresa: dieta por día y hotel por noche (0 o vacío = sin límite). Solo la cambian los gestores. */
+function htmlPolitica(manda) {
+  const { dietaDiaria, hotelNoche } = nube.espacio;
+  const valor = (n) => (n > 0 ? String(n) : '');
+  const texto = (n) => (n > 0 ? dinero(n) : 'Sin límite');
+  return `
+    <h2>Política de gastos</h2>
+    <div class="lista">
+      ${manda ? `
+      <div class="fila">
+        <div class="cuerpo"><label for="aj-dieta">🍽️ Dieta por día (€)</label></div>
+        <input type="number" id="aj-dieta" data-conservar min="0" step="0.01" value="${esc(valor(dietaDiaria))}" placeholder="Sin límite" class="estrecho" style="width:120px">
+      </div>
+      <div class="fila">
+        <div class="cuerpo"><label for="aj-hotel">🛏️ Hotel por noche (€)</label></div>
+        <input type="number" id="aj-hotel" data-conservar min="0" step="0.01" value="${esc(valor(hotelNoche))}" placeholder="Sin límite" class="estrecho" style="width:120px">
+      </div>
+      <div class="fila"><button class="mini" data-accion="guardarPolitica">Guardar política</button></div>` : `
+      <div class="fila"><div class="cuerpo">🍽️ Dieta por día</div><div class="derecha">${esc(texto(dietaDiaria))}</div></div>
+      <div class="fila"><div class="cuerpo">🛏️ Hotel por noche</div><div class="derecha">${esc(texto(hotelNoche))}</div></div>`}
+    </div>
+    <p class="nota">Lo que se pase sale en Gastos como «Fuera de política» (solo es un aviso). La dieta cuenta la comida de cada persona por día. Vacío = sin límite.${manda ? '' : ' La cambia un gestor.'}</p>`;
+}
+
 export function pintar() {
   const [color, estado] = textoEstado();
   const accesos = [...nube.datos.accesos].sort((a, b) => (a.creadoEn || 0) - (b.creadoEn || 0));
 
   const grupo = esGrupo();
+  const empresa = esEmpresa();
+  // En empresa solo un gestor cambia título/emoji, cierra el espacio y quita accesos.
+  const manda = soyGestor();
   const varios = sesion.espacios.length > 1;
 
   return `
@@ -33,21 +61,30 @@ export function pintar() {
 
     <h2>Este espacio</h2>
     <div class="lista">
-      <div class="fila">
+      ${!manda ? `<div class="fila"><div class="icono">${esc(emojiEspacio(nube.espacio))}</div>
+        <div class="cuerpo"><div class="titulo">${esc(tituloEspacio(nube.espacio))}</div><div class="sub">El título y el emoji los cambia un gestor.</div></div></div>` : `<div class="fila">
         <div class="en-linea" style="flex:1">
           <input type="text" id="aj-emoji" data-conservar value="${esc(nube.espacio.emoji)}" placeholder="${esc(emojiEspacio({ tipo: nube.espacio.tipo }))}" maxlength="4" aria-label="Emoji del espacio" style="width:64px;text-align:center">
           <input type="text" id="aj-titulo" data-conservar value="${esc(nube.espacio.titulo)}" placeholder="${esc(tituloEspacio({ tipo: nube.espacio.tipo }))}" aria-label="Título del espacio" data-enter="guardarDatosEspacio">
           <button class="mini" data-accion="guardarDatosEspacio">Guardar</button>
         </div>
-      </div>
-      <div class="fila">
+      </div>`}
+      ${empresa ? `<div class="fila">
+        <div class="icono">💼</div>
+        <div class="cuerpo"><div class="titulo">Viajes de empresa</div>
+          <div class="sub">Los gastos se reparten entre varias personas. Los gestores deciden quién viaja y siguen los visados.${manda ? ' Tú eres gestor.' : ''}</div></div>
+      </div>` : `<div class="fila">
         <div class="icono">${grupo ? '🍻' : '💑'}</div>
         <div class="cuerpo"><div class="titulo">${grupo ? 'Grupo de amigos' : 'En pareja'}</div>
           <div class="sub">${grupo ? 'Los gastos se reparten entre varias personas.' : 'Los gastos se reparten entre los dos.'}</div></div>
         ${grupo ? '' : '<button class="mini" data-accion="convertirEnGrupo">Convertir en grupo de amigos</button>'}
-      </div>
+      </div>`}
+      ${empresa && manda ? `<div class="fila pulsable" data-accion="abrir" data-href="#/visados">
+        <div class="icono">🛂</div><div class="cuerpo">Visados del equipo</div><div class="derecha">›</div>
+      </div>` : ''}
     </div>
     <p class="nota">El título y el emoji los veis todos (también en los iPhones). Vacíos, se usan los de siempre.</p>
+    ${empresa ? htmlPolitica(manda) : ''}
 
     <h2>Sincronización</h2>
     <div class="lista">
@@ -92,7 +129,7 @@ export function pintar() {
     <div class="lista">
       <div class="fila">
         <div class="cuerpo codigo">${esc(sesion.codigo)}</div>
-        <button class="mini" data-accion="copiarCodigo">📋 ${grupo ? 'Compartir código con el grupo' : 'Copiar'}</button>
+        <button class="mini" data-accion="copiarCodigo">📋 ${empresa ? 'Compartir código con el equipo' : grupo ? 'Compartir código con el grupo' : 'Copiar'}</button>
       </div>
     </div>
     <p class="nota">No lo publiquéis. Cuando estéis todos dentro, cerrad el espacio aquí debajo y nadie más podrá entrar aunque tenga el código.</p>
@@ -105,7 +142,7 @@ export function pintar() {
         : '<div class="fila vacia">Cargando…</div>'}
     </div>
     ${!hayPareja(sesion.miId) && nube.miembros.length
-      ? `<p class="nota">${grupo ? 'Aún no se ha unido nadie más. Compartid el código de arriba con el grupo.' : 'Aún no se ha unido tu pareja. Pásale el código de arriba.'}</p>` : ''}
+      ? `<p class="nota">${empresa ? 'Aún no se ha unido nadie más. Compartid el código de arriba con el equipo.' : grupo ? 'Aún no se ha unido nadie más. Compartid el código de arriba con el grupo.' : 'Aún no se ha unido tu pareja. Pásale el código de arriba.'}</p>` : ''}
 
     <h2>Seguridad</h2>
     ${htmlSolicitudes()}
@@ -113,21 +150,32 @@ export function pintar() {
       <div class="fila">
         <div class="icono">${nube.espacioCerrado ? '🔒' : '🔓'}</div>
         <div class="cuerpo"><label for="aj-cerrado">Cerrar a dispositivos nuevos</label></div>
-        <input type="checkbox" id="aj-cerrado" ${nube.espacioCerrado ? 'checked' : ''} data-cambio="cambiarCierre">
+        <input type="checkbox" id="aj-cerrado" ${nube.espacioCerrado ? 'checked' : ''} data-cambio="cambiarCierre" ${manda ? '' : 'disabled title="Solo un gestor"'}>
       </div>
-      ${accesos.map((a) => `
+      ${accesos.map((a) => {
+        const gestor = empresa && esGestorUid(a.id);
+        const ultimoGestor = gestor && nube.espacio.gestores.length <= 1;
+        return `
         <div class="fila">
           <div class="icono">${/navegador/i.test(a.nombre || '') ? '💻' : '📱'}</div>
           <div class="cuerpo">
-            <div class="titulo">${esc(a.nombre || 'Sin nombre')}</div>
+            <div class="titulo">${esc(a.nombre || 'Sin nombre')} ${gestor ? '<span class="chip">Gestor</span>' : ''}</div>
             <div class="sub">Desde el ${esc(fechaMedia(a.creadoEn))}</div>
           </div>
+          ${empresa && manda && !ultimoGestor
+            ? `<button class="mini" data-accion="cambiarGestor" data-id="${esc(a.id)}" data-gestor="${gestor ? '0' : '1'}">${gestor ? 'Quitar gestor' : 'Hacer gestor'}</button>` : ''}
           ${a.id === nube.uid ? '<span class="chip">Este navegador</span>'
-            : `<button class="mini peligro" data-accion="quitarAcceso" data-id="${esc(a.id)}">Quitar</button>`}
-        </div>`).join('')}
+            : manda ? `<button class="mini peligro" data-accion="quitarAcceso" data-id="${esc(a.id)}">Quitar</button>` : ''}
+        </div>`;
+      }).join('')}
     </div>
+    ${empresa ? `<p class="nota">${manda
+      ? 'Los gestores cierran el espacio, aceptan peticiones, quitan accesos, deciden quién viaja y pueden borrar viajes. Siempre queda al menos un gestor.'
+      : 'Cerrar el espacio, aceptar peticiones y quitar accesos lo hace un gestor.'}</p>` : ''}
     <p class="nota">${nube.espacioCerrado
       ? '🔒 Cerrado: aunque alguien tenga el código, no podrá entrar. Un dispositivo nuevo puede pedir permiso: aquí y en Próximas sale su petición, con un número para comprobar que es vuestro.'
+      : empresa
+        ? '🔓 Abierto: cualquiera con el código puede unirse. Un espacio de empresa no se cierra solo: un gestor debe cerrarlo cuando esté todo el equipo dentro.'
       : grupo
         ? '🔓 Abierto: cualquiera con el código puede unirse. Un grupo no se cierra solo: cerradlo cuando estéis todos dentro.'
       : nube.cierreAutomatico
@@ -171,7 +219,22 @@ export const acciones = {
     }
   },
   cambiarCierre(el) {
+    if (!soyGestor()) {
+      el.checked = nube.espacioCerrado;
+      return;
+    }
     cambiarCierre(el.checked);
+  },
+  cambiarGestor(el) {
+    const a = nube.datos.accesos.find((x) => x.id === el.dataset.id);
+    if (!a) return;
+    const hacer = el.dataset.gestor === '1';
+    const yo = a.id === nube.uid;
+    const pregunta = hacer
+      ? `¿Hacer gestor a «${a.nombre || 'este dispositivo'}»?\n\nPodrá cerrar el espacio, aceptar peticiones, quitar accesos, decidir quién viaja y borrar viajes.`
+      : `¿Quitar de gestor a «${a.nombre || 'este dispositivo'}»?${yo ? '\n\nEres tú: dejarás de poder hacer cosas de gestor desde este navegador.' : ''}`;
+    if (!confirmar(pregunta)) return;
+    if (!cambiarGestor(a.id, hacer)) aviso('Siempre tiene que quedar al menos un gestor');
   },
   guardarEtiqueta(el) {
     try { localStorage.setItem(CLAVE_ETIQUETA, el.value); } catch { /* lleno */ }
@@ -179,7 +242,7 @@ export const acciones = {
   },
   quitarAcceso(el) {
     const a = nube.datos.accesos.find((x) => x.id === el.dataset.id);
-    if (!a) return;
+    if (!a || !soyGestor()) return;
     if (confirmar(`¿Quitar el acceso a «${a.nombre || 'este dispositivo'}»?\n\nDejará de ver y editar vuestros viajes. Si el espacio está abierto, podrá volver a entrar con el código.`)) {
       revocarAcceso(a);
     }
@@ -196,14 +259,24 @@ export const acciones = {
     // Si queda otro espacio, se abre ese; si no, la bienvenida.
     window.dispatchEvent(new Event(sesion.estaConfigurada ? 'escapadas:conectar' : 'escapadas:repintar'));
   },
+  guardarPolitica() {
+    if (!esEmpresa() || !soyGestor()) return;
+    const leer = (id) => {
+      const n = Number(String(document.getElementById(id)?.value || '').replace(',', '.'));
+      return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
+    };
+    guardarDatosEspacio({ dietaDiaria: leer('aj-dieta'), hotelNoche: leer('aj-hotel') });
+    aviso('Política guardada');
+  },
   guardarDatosEspacio() {
+    if (!soyGestor()) return;
     const titulo = recortado(document.getElementById('aj-titulo')?.value) || '';
     const emoji = recortado(document.getElementById('aj-emoji')?.value) || '';
     guardarDatosEspacio({ titulo, emoji });
     aviso('Espacio guardado');
   },
   convertirEnGrupo() {
-    if (esGrupo()) return;
+    if (esGrupo() || esEmpresa()) return;
     if (!confirmar('¿Convertir este espacio en un grupo de amigos?\n\nLos gastos se repartirán entre varias personas y se calculará quién paga a quién. No se puede volver a «En pareja».')) return;
     guardarDatosEspacio({ tipo: 'grupo' });
     aviso('Ahora es un grupo de amigos');

@@ -213,6 +213,9 @@ h3 { font-size: 18px; margin: 0; }
 }
 .chip.gris { background: var(--linea-suave); color: var(--secundario); }
 .chip.verde { background: color-mix(in srgb, var(--verde) 16%, transparent); color: var(--verde); }
+/* Gastos de empresa: pendiente de aprobar y rechazado / fuera de política */
+.chip.naranja { background: color-mix(in srgb, var(--naranja) 18%, transparent); color: var(--naranja); }
+.chip.rojo { background: color-mix(in srgb, var(--rojo) 16%, transparent); color: var(--rojo); }
 
 /* ----- Botones y campos ------------------------------------------------- */
 

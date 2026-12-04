@@ -8,7 +8,7 @@
 
 import {
   nube, actividadesDe, vuelosDe, trenesDe, alojamientosDe, entradasDe, cochesDe,
-  guardar, cambiar, quitarCampos, borrar
+  guardar, cambiar, quitarCampos, borrar, esEmpresa
 } from '../nube.js';
 import { esc, hora, fechaLarga, diaSemana, recortado, combinando, enlaceSeguro, urlMapa } from '../util.js';
 import { totalDias, fechaParaDia, diaDelViaje, nuevaActividad, tipoEntrada, nombreEntrada, normalizarTexto } from '../modelos.js';
@@ -78,12 +78,18 @@ function filaActividad(a) {
   const sitio = a.direccion || '';
   const etiquetaHora = a.todoElDia ? 'Todo el día' : a.hora ? hora(a.hora) : '';
   const valoracion = a.estrellas > 0 ? ` · ${'★'.repeat(a.estrellas)}` : '';
+  // Empresa: una reunión lleva 💼 y «Reunión · 👤 contacto · 📝 notas».
+  const reunion = esEmpresa() && a.esReunion;
+  const extra = esEmpresa()
+    ? [reunion ? 'Reunión' : '', a.contacto ? `👤 ${a.contacto}` : '', a.notas ? `📝 ${a.notas}` : ''].filter(Boolean).join(' · ')
+    : '';
   return `
     <div class="fila ${a.completada ? 'hecha' : ''}">
       <input type="checkbox" ${a.completada ? 'checked' : ''} data-cambio="planHecho" data-id="${esc(a.id)}" title="Hecho">
       <div class="cuerpo pulsable" data-accion="planEditar" data-id="${esc(a.id)}" style="cursor:pointer">
-        <div class="titulo">${esc(a.nombreSitio || 'Plan sin nombre')}</div>
+        <div class="titulo">${reunion ? '💼 ' : ''}${esc(a.nombreSitio || 'Plan sin nombre')}</div>
         <div class="sub">${esc(etiquetaHora)}${etiquetaHora && sitio ? ' · ' : ''}${esc(sitio)}${valoracion}</div>
+        ${extra ? `<div class="sub">${esc(extra)}</div>` : ''}
       </div>
       ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="Abrir enlace">🔗</a>` : ''}
       ${a.latitud != null && a.longitud != null
@@ -312,7 +318,13 @@ function abrirPlan(a, e) {
       { id: 'todoElDia', etiqueta: 'Ocupa todo el día', tipo: 'check', valor: a.todoElDia },
       { id: 'hora', etiqueta: 'Hora (opcional)', tipo: 'hora', valor: a.hora || '', si: (v) => !v.todoElDia },
       { id: 'urlSitio', etiqueta: 'Enlace (web, reserva, Google Maps…)', tipo: 'url', valor: a.urlSitio },
-      { id: 'completada', etiqueta: 'Hecho', tipo: 'check', valor: a.completada }
+      { id: 'completada', etiqueta: 'Hecho', tipo: 'check', valor: a.completada },
+      // Agenda de empresa: reuniones con su contacto y notas (como en el iPhone).
+      ...(esEmpresa() ? [
+        { id: 'esReunion', etiqueta: '💼 Es una reunión', tipo: 'check', valor: !!a.esReunion },
+        { id: 'contacto', etiqueta: 'Contacto (nombre, teléfono o correo)', tipo: 'texto', valor: a.contacto || '' },
+        { id: 'notas', etiqueta: 'Notas', tipo: 'area', valor: a.notas || '' }
+      ] : [])
     ],
     alGuardar(v) {
       if (!v.nombreSitio) return 'Escribe qué vais a hacer.';
@@ -321,6 +333,11 @@ function abrirPlan(a, e) {
         nombreSitio: v.nombreSitio, dia, todoElDia: v.todoElDia,
         urlSitio: v.urlSitio || '', completada: v.completada
       };
+      if (esEmpresa()) {
+        campos.esReunion = !!v.esReunion;
+        campos.contacto = v.contacto || '';
+        campos.notas = v.notas || '';
+      }
       if (dia !== a.dia) campos.grupoDias = '';
       if (!v.todoElDia && v.hora) {
         const [hh, mm] = v.hora.split(':').map(Number);

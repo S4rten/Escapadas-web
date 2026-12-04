@@ -539,3 +539,150 @@ export function nuevoCoche(escapadaId, miId, recogida, devolucion) {
     creadoPorId: miId, creadoEn: new Date()
   };
 }
+
+// ----- Visados (espacios de empresa, como en el iPhone) ---------------------------------------
+// Solo se guarda el ESTADO del visado de cada viajero; nunca datos personales ni del pasaporte.
+
+/** [valor guardado, etiqueta, semáforo] — semáforo: 'rojo' | 'naranja' | 'verde'. */
+export const ESTADOS_VISADO = [
+  ['sinRevisar', 'Sin revisar', 'rojo'],
+  ['noHaceFalta', 'No hace falta', 'verde'],
+  ['pendiente', 'Hace falta, sin empezar', 'rojo'],
+  ['documentacion', 'Reuniendo documentación', 'naranja'],
+  ['cita', 'Cita pedida', 'naranja'],
+  ['solicitado', 'Solicitado, en trámite', 'naranja'],
+  ['concedido', 'Concedido', 'verde'],
+  ['denegado', 'Denegado', 'rojo']
+];
+export const EMOJI_SEMAFORO = { rojo: '🔴', naranja: '🟠', verde: '🟢' };
+const RANGO_SEMAFORO = { rojo: 0, naranja: 1, verde: 2 };
+
+/** El estado (con etiqueta y semáforo) de un valor; desconocido o sin doc = «Sin revisar». */
+export function estadoVisado(valor) {
+  const e = ESTADOS_VISADO.find(([v]) => v === valor) || ESTADOS_VISADO[0];
+  return { valor: e[0], etiqueta: e[1], semaforo: e[2], emoji: EMOJI_SEMAFORO[e[2]] };
+}
+
+/** Resuelto = en verde (no hace falta o concedido). */
+export const visadoResuelto = (valor) => estadoVisado(valor).semaforo === 'verde';
+
+/** Quién viaja: los `viajeros` del viaje, o todo el equipo si está vacío. */
+export function viajerosDe(e, miembrosIds) {
+  const lista = Array.isArray(e?.viajeros) ? e.viajeros.filter(Boolean) : [];
+  return lista.length ? [...new Set(lista)] : [...miembrosIds];
+}
+
+// ----- Gastos de empresa (como en el iPhone) ---------------------------------------------------
+// Campos nuevos de `gastos`: pagoEmpresa (tarjeta de la empresa: no se reembolsa), centroCoste
+// y aprobacion ("" pendiente | "aprobado" | "rechazado"). Los antiguos no los tienen.
+
+export const APROBACIONES = { '': 'Pendiente', aprobado: 'Aprobado', rechazado: 'Rechazado' };
+export const aprobacionDe = (g) => (g.aprobacion === 'aprobado' || g.aprobacion === 'rechazado' ? g.aprobacion : '');
+
+/** Anticipos y reembolsos (colección `anticipos`, solo la escriben los gestores). */
+export const TIPOS_ANTICIPO = [
+  ['anticipo', '💶', 'Anticipo', 'La empresa le adelanta dinero'],
+  ['reembolso', '↩️', 'Reembolso', 'La empresa le devuelve lo que adelantó'],
+  ['devolucion', '🏦', 'Devolución', 'Devuelve a la empresa lo que sobró']
+];
+export const tipoAnticipo = (a) => (TIPOS_ANTICIPO.some(([t]) => t === a.tipo) ? a.tipo : 'anticipo');
+
+export function nuevoAnticipo(escapadaId, personaId, miId) {
+  return { id: nuevoId(), escapadaId, personaId, tipo: 'anticipo', importe: 0, fecha: new Date(), nota: '', creadoPorId: miId };
+}
+
+/** ¿Lo adelantó alguien (y la empresa se lo debe)? Sin tarjeta de empresa y no rechazado. */
+export const esReembolsable = (g) => !g.pagoEmpresa && aprobacionDe(g) !== 'rechazado';
+
+/**
+ * Liquidación de cada viajero con la empresa. Personas: los viajeros del viaje, después
+ * quien haya pagado algo reembolsable o tenga movimientos (en ese orden).
+ * saldo = adelantado − anticipos − reembolsos + devoluciones (> 0: la empresa le debe).
+ */
+export function liquidacionEmpresa(viajeros, gastos, anticipos) {
+  const personas = [...new Set([
+    ...viajeros,
+    ...gastos.filter(esReembolsable).map((g) => g.pagadoPorId),
+    ...anticipos.map((a) => a.personaId)
+  ].filter(Boolean))];
+  return personas.map((id) => {
+    const adelantado = gastos.filter((g) => esReembolsable(g) && g.pagadoPorId === id).reduce((t, g) => t + (g.importe || 0), 0);
+    const suyos = anticipos.filter((a) => a.personaId === id);
+    const suma = (tipo) => suyos.filter((a) => tipoAnticipo(a) === tipo).reduce((t, a) => t + (Number(a.importe) || 0), 0);
+    const anticipado = suma('anticipo');
+    const reembolsado = suma('reembolso');
+    const devuelto = suma('devolucion');
+    const saldo = Math.round((adelantado - anticipado - reembolsado + devuelto) * 100) / 100;
+    return { id, adelantado, anticipado, reembolsado, devuelto, saldo };
+  });
+}
+
+/**
+ * Gastos fuera de política (solo se avisa). `politica`: { dietaDiaria, hotelNoche } (0 = sin límite).
+ * Dieta: «Comida» no rechazados, por (empresa o quien pagó) y día; si la suma por unidad
+ * pasa la dieta, todos los del grupo. Hotel: «Alojamiento» no rechazados con
+ * importe / unidades / noches > hotelNoche. Devuelve un Set de ids.
+ */
+export function fueraDePolitica(e, gastos, alojamientos, politica) {
+  const fuera = new Set();
+  const porUnidad = (g) => (g.importe || 0) / Math.max(1, g.unidades || 1);
+  const dieta = Number(politica?.dietaDiaria) || 0;
+  const hotel = Number(politica?.hotelNoche) || 0;
+  const vivos = gastos.filter((g) => aprobacionDe(g) !== 'rechazado');
+  if (dieta > 0) {
+    const grupos = new Map();
+    for (const g of vivos.filter((x) => x.categoria === 'Comida')) {
+      const f = inicioDelDia(g.fecha);
+      const clave = `${g.pagoEmpresa ? 'empresa' : g.pagadoPorId}|${f.getFullYear()}-${f.getMonth()}-${f.getDate()}`;
+      if (!grupos.has(clave)) grupos.set(clave, []);
+      grupos.get(clave).push(g);
+    }
+    for (const lista of grupos.values()) {
+      if (lista.reduce((t, g) => t + porUnidad(g), 0) > dieta + 0.005) for (const g of lista) fuera.add(g.id);
+    }
+  }
+  if (hotel > 0) {
+    for (const g of vivos.filter((x) => x.categoria === 'Alojamiento')) {
+      const a = alojamientos.find((x) => x.id === g.reservaId);
+      const noches = a?.entrada && a?.salida
+        ? Math.max(1, diasEntre(a.entrada, a.salida))
+        : Math.max(1, totalDias(e) - 1);
+      if (porUnidad(g) / noches > hotel + 0.005) fuera.add(g.id);
+    }
+  }
+  return fuera;
+}
+
+/** Una celda del CSV: entre comillas si lleva ; " o salto de línea (comillas dobladas). */
+function celdaCsv(valor) {
+  const t = String(valor ?? '');
+  return /[;"\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+}
+const numeroCsv = (n) => (Number(n) || 0).toFixed(2).replace('.', ',');
+const fechaCsv = (f) => {
+  const d = f instanceof Date ? f : new Date(f);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/**
+ * CSV de los gastos de un viaje (como el iPhone): «;», decimales con coma, fechas yyyy-MM-dd,
+ * BOM UTF-8 y \r\n. `nombre(id)`: nombre de quien pagó; `justificantes(id)`: cuántos tiene.
+ */
+export function csvGastos(e, gastos, { fuera, nombre, justificantes }) {
+  const cabecera = ['Viaje', 'Fecha', 'Concepto', 'Categoría', 'Centro de coste', 'Pagado por', 'Tarjeta de empresa',
+    'Importe (EUR)', 'Importe original', 'Divisa', 'Aprobación', 'Fuera de política', 'Justificantes'];
+  const filas = [...gastos].sort((a, b) => new Date(a.fecha) - new Date(b.fecha)).map((g) => [
+    e.titulo, fechaCsv(g.fecha), g.concepto, g.categoria, g.centroCoste || '',
+    g.pagoEmpresa ? 'Empresa' : nombre(g.pagadoPorId), g.pagoEmpresa ? 'Sí' : 'No',
+    numeroCsv(g.importe), numeroCsv(g.importeOriginal ?? g.importe), g.codigoDivisa || 'EUR',
+    APROBACIONES[aprobacionDe(g)], fuera.has(g.id) ? 'Sí' : 'No', String(justificantes(g.id))
+  ]);
+  return '﻿' + [cabecera, ...filas].map((f) => f.map(celdaCsv).join(';')).join('\r\n') + '\r\n';
+}
+
+/** El estado del viaje: el de su viajero más retrasado (sin viajeros, «Sin revisar»). */
+export function estadoVisadoViaje(estados) {
+  if (!estados.length) return estadoVisado('sinRevisar');
+  return estados.map(estadoVisado).reduce((peor, x) => (RANGO_SEMAFORO[x.semaforo] < RANGO_SEMAFORO[peor.semaforo] ? x : peor));
+}

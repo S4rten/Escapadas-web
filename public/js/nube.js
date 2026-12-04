@@ -11,7 +11,7 @@ import {
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
   doc, collection, query, where, setDoc, updateDoc, deleteDoc, getDocs, getDoc,
-  onSnapshot, writeBatch, deleteField, FieldPath, Timestamp, Bytes
+  onSnapshot, writeBatch, deleteField, FieldPath, Timestamp, Bytes, arrayUnion, arrayRemove
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig } from './config.js';
 import { describir, claveFoto } from './modelos.js';
@@ -24,13 +24,17 @@ const COLECCIONES = [
   // 2ª tanda
   'retos', 'fechasEspeciales', 'deseos', 'opciones', 'huchas', 'aportaciones', 'regalos',
   // Planes de un día (teatro, cine, cena…), como en el iPhone
-  'planes'
+  'planes',
+  // Espacios de empresa: el estado del visado de cada viajero (solo el estado, nada personal)
+  'visados',
+  // Espacios de empresa: anticipos, reembolsos y devoluciones de cada viajero
+  'anticipos'
 ];
 
 /** Todo lo que cuelga de una escapada (para borrarla entera, como en el iPhone). */
 const COLECCIONES_DE_ESCAPADA = [
   'vuelos', 'trenes', 'alojamientos', 'gastos', 'checklist', 'actividades', 'ideas',
-  'retos', 'pagos', 'billetes', 'opciones', 'entradas', 'regalos', 'coches'
+  'retos', 'pagos', 'billetes', 'opciones', 'entradas', 'regalos', 'coches', 'visados', 'anticipos'
 ];
 
 let app = null;
@@ -60,8 +64,10 @@ export const nube = {
   solicitudes: [],
   espacioCerrado: false,
   cierreAutomatico: false,   // ya se cerró solo una vez (al estar los dos dentro)
-  // Datos del espacio (parejas/{codigo}): tipo "pareja" | "grupo", título y emoji.
-  espacio: { tipo: 'pareja', titulo: '', emoji: '' },
+  // Datos del espacio (parejas/{codigo}): tipo "pareja" | "grupo" | "empresa", título, emoji
+  // y, en empresa, `gestores` (los uid de los accesos que mandan).
+  // Política de gastos de la empresa: dietaDiaria y hotelNoche en euros (0 = sin límite).
+  espacio: { tipo: 'pareja', titulo: '', emoji: '', gestores: [], dietaDiaria: 0, hotelNoche: 0 },
   espacioLeido: false,       // ya llegó el documento del espacio
   accesoDenegado: false,
   pendientes: false,         // hay cambios sin subir
@@ -211,6 +217,72 @@ function fallo(error, accion) {
 /** ¿El espacio abierto es un grupo de amigos? (sin campo `tipo`, es de pareja) */
 export const esGrupo = () => nube.espacio.tipo === 'grupo';
 
+// ----- Espacios de empresa (como en el iPhone) ---------------------------------------------
+// Gestor = su uid (el de `accesos/{uid}`) está en `gestores`. Fuera de empresa todos mandan igual.
+
+/** ¿El espacio abierto es de empresa? */
+export const esEmpresa = () => nube.espacio.tipo === 'empresa';
+
+/** ¿Los gastos se reparten entre varias personas? (grupo de amigos o empresa) */
+export const repartoEntreVarios = () => esGrupo() || esEmpresa();
+
+/** ¿Un acceso (uid) es gestor? */
+export const esGestorUid = (uid) => nube.espacio.gestores.includes(uid);
+
+/** ¿Este navegador manda? En pareja y grupo, siempre. */
+export const soyGestor = () => !esEmpresa() || esGestorUid(nube.uid);
+
+/** Hace o deja de hacer gestor a un acceso. Nunca deja la empresa sin gestores. */
+export function cambiarGestor(uid, gestor) {
+  if (!nube.codigo || !esEmpresa() || !soyGestor()) return false;
+  const ya = esGestorUid(uid);
+  if (gestor === ya) return true;
+  if (!gestor && nube.espacio.gestores.length <= 1) return false;
+  if (nube.modoPrueba) {
+    nube.espacio = {
+      ...nube.espacio,
+      gestores: gestor ? [...nube.espacio.gestores, uid] : nube.espacio.gestores.filter((x) => x !== uid)
+    };
+    cambiado();
+    return true;
+  }
+  updateDoc(base(), { gestores: gestor ? arrayUnion(uid) : arrayRemove(uid) })
+    .catch((e) => fallo(e, 'cambiar los gestores'));
+  return true;
+}
+
+/**
+ * Estado del visado de un viajero en un viaje. Doc `visados/<escapadaId>_<personaId>`
+ * con EXACTAMENTE estos 6 campos (las reglas no admiten más): nunca datos personales.
+ */
+export function guardarVisado(escapadaId, personaId, estado) {
+  const id = `${escapadaId}_${personaId}`;
+  const valor = { id, escapadaId, personaId, estado, actualizadoEn: new Date(), actualizadoPorId: nube.miId };
+  if (nube.modoPrueba) return simular('visados', id, () => ({ ...valor }));
+  if (!nube.codigo) return;
+  setDoc(ref('visados', id), valor).catch((e) => fallo(e, 'guardar el visado'));
+}
+
+/**
+ * Borra un gasto con sus justificantes (billetes con reservaId = id del gasto y sus datos),
+ * todo en un lote. En modo de prueba, solo en memoria.
+ */
+export function borrarGastoConJustificantes(id) {
+  const justificantes = nube.datos.billetes.filter((b) => b.reservaId === id);
+  if (nube.modoPrueba) {
+    for (const b of justificantes) simular('billetes', b.id, null);
+    return simular('gastos', id, null);
+  }
+  if (!nube.codigo) return;
+  const lote = writeBatch(db);
+  for (const b of justificantes) {
+    lote.delete(ref('billetes', b.id));
+    lote.delete(ref('billetesDatos', b.id));
+  }
+  lote.delete(ref('gastos', id));
+  lote.commit().catch((e) => fallo(e, 'borrar el gasto'));
+}
+
 /** Guarda título, emoji o tipo del espacio (setDoc merge, como el iPhone). */
 export function guardarDatosEspacio(campos) {
   if (!nube.codigo) return;
@@ -254,17 +326,25 @@ export async function conectar(codigo, miId, miNombre, datosEspacio = null) {
   if (nube.codigo !== codigo || escuchas.length) return;
 
   registrarMiembro(miId, miNombre);
-  if (datosEspacio) setDoc(base(codigo), datosEspacio, { merge: true }).catch((e) => fallo(e, 'guardar los datos del espacio'));
+  if (datosEspacio) {
+    // Al crear una empresa, quien la crea es el primer gestor (en el mismo setDoc que el tipo).
+    const datos = datosEspacio.tipo === 'empresa' ? { ...datosEspacio, gestores: [nube.uid] } : datosEspacio;
+    setDoc(base(codigo), datos, { merge: true }).catch((e) => fallo(e, 'guardar los datos del espacio'));
+  }
 
   // El documento del propio espacio: el candado "cerrado" (y si ya se cerró solo),
   // y el tipo, el título y el emoji.
   escuchas.push(onSnapshot(base(codigo), { includeMetadataChanges: true }, (snap) => {
     nube.espacioCerrado = snap.data()?.cerrado === true;
     nube.cierreAutomatico = snap.data()?.cierreAutomatico === true;
+    const tipo = snap.data()?.tipo;
     nube.espacio = {
-      tipo: snap.data()?.tipo === 'grupo' ? 'grupo' : 'pareja',
+      tipo: tipo === 'grupo' || tipo === 'empresa' ? tipo : 'pareja',
       titulo: String(snap.data()?.titulo || ''),
-      emoji: String(snap.data()?.emoji || '')
+      emoji: String(snap.data()?.emoji || ''),
+      gestores: Array.isArray(snap.data()?.gestores) ? snap.data().gestores.map(String) : [],
+      dietaDiaria: Math.max(0, Number(snap.data()?.dietaDiaria) || 0),
+      hotelNoche: Math.max(0, Number(snap.data()?.hotelNoche) || 0)
     };
     nube.espacioLeido = true;
     espacioDelServidor = !snap.metadata.fromCache;
@@ -336,7 +416,7 @@ function revisarCierreAutomatico() {
   if (nube.modoPrueba || !nube.codigo || cerrandoSolo) return;
   if (!espacioDelServidor || !miembrosDelServidor) return;
   if (nube.espacioCerrado || nube.cierreAutomatico) return;
-  if (esGrupo()) return;                     // un grupo no se cierra solo
+  if (esGrupo() || esEmpresa()) return;      // un grupo o una empresa no se cierran solos
   if (new Set(nube.miembros.map((m) => m.id)).size < 2) return;
   cerrandoSolo = true;
   setDoc(base(), { cerrado: true, cierreAutomatico: true }, { merge: true })
@@ -354,7 +434,7 @@ export function desconectar() {
   nube.solicitudes = [];
   nube.espacioCerrado = false;
   nube.cierreAutomatico = false;
-  nube.espacio = { tipo: 'pareja', titulo: '', emoji: '' };
+  nube.espacio = { tipo: 'pareja', titulo: '', emoji: '', gestores: [], dietaDiaria: 0, hotelNoche: 0 };
   nube.espacioLeido = false;
   espacioDelServidor = false;
   miembrosDelServidor = false;
@@ -696,6 +776,7 @@ export const checklistDe = de('checklist', porCreado);
 export const actividadesDe = de('actividades', porCreada);
 export const ideasDe = de('ideas', porCreada);
 export const pagosDe = de('pagos', porFechaDesc);
+export const anticiposDe = de('anticipos', porFechaDesc);
 export const gastoDeReserva = (reservaId) => nube.datos.gastos.find((g) => g.reservaId === reservaId);
 
 /** Entradas: primero las que tienen día (por fecha); al final, las de fecha abierta. */

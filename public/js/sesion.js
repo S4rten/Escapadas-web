@@ -36,7 +36,7 @@ const limpiarEspacio = (e) => ({
   miNombre: recortado(e.miNombre),
   titulo: recortado(e.titulo),
   emoji: recortado(e.emoji),
-  tipo: e.tipo === 'grupo' ? 'grupo' : 'pareja'
+  tipo: e.tipo === 'grupo' || e.tipo === 'empresa' ? e.tipo : 'pareja'
 });
 
 /** La lista guardada; si aún no hay, el código que ya tenía este navegador (migración). */
@@ -146,8 +146,9 @@ export const sesion = {
 };
 
 /** Título y emoji de un espacio, con los de siempre si están vacíos. */
-export const tituloEspacio = (e) => recortado(e?.titulo) || (e?.tipo === 'grupo' ? 'Escapadas con amigos' : 'Nuestras escapadas');
-export const emojiEspacio = (e) => recortado(e?.emoji) || (e?.tipo === 'grupo' ? '🍻' : '💑');
+export const tituloEspacio = (e) => recortado(e?.titulo)
+  || (e?.tipo === 'grupo' ? 'Escapadas con amigos' : e?.tipo === 'empresa' ? 'Viajes de empresa' : 'Nuestras escapadas');
+export const emojiEspacio = (e) => recortado(e?.emoji) || (e?.tipo === 'grupo' ? '🍻' : e?.tipo === 'empresa' ? '💼' : '💑');
 
 /**
  * Clave de localStorage separada por espacio (lo visto, avisos cerrados…). El primer

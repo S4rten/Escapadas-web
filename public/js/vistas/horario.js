@@ -14,7 +14,7 @@
 
 import {
   nube, actividadesDe, vuelosDe, trenesDe, alojamientosDe, entradasDe, cochesDe, ideasDe,
-  guardar, cambiar, quitarCampos, borrar, escapada as buscarEscapada
+  guardar, cambiar, quitarCampos, borrar, escapada as buscarEscapada, esEmpresa
 } from '../nube.js';
 import { esc, hora, combinando, diaSemana } from '../util.js';
 import {
@@ -135,7 +135,7 @@ function htmlBloque(it, e, d, desde) {
         data-arrastre="plan" data-id="${esc(a.id)}" data-escapada="${esc(e.id)}" data-accion="planEditar"
         title="${esc(a.nombreSitio || 'Plan')} · arrastradlo para cambiarlo de día o de hora">
         <div class="bq-hora">${esc(hora(a.hora))}${a.completada ? ' · ✓' : ''}${a.latitud != null ? ' · 📍' : ''}</div>
-        <div class="bq-titulo">${esc(a.nombreSitio || 'Plan')}</div>
+        <div class="bq-titulo">${esEmpresa() && a.esReunion ? '💼 ' : ''}${esc(a.nombreSitio || 'Plan')}</div>
         ${a.direccion && alto > 56 ? `<div class="bq-sub">${esc(a.direccion)}</div>` : ''}
       </div>`;
   }
@@ -153,7 +153,7 @@ function htmlChip(it, e, d) {
     const a = it.a;
     return `<div class="chip-plan ${a.completada ? 'hecho' : ''}" style="--color:${colorDia(d)}" draggable="true"
       data-arrastre="plan" data-id="${esc(a.id)}" data-escapada="${esc(e.id)}" data-accion="planEditar"
-      title="${a.todoElDia ? 'Todo el día' : 'Sin hora'} · arrastradlo a una hora o a otro día">${a.todoElDia ? '☀️ ' : ''}${esc(a.nombreSitio || 'Plan')}</div>`;
+      title="${a.todoElDia ? 'Todo el día' : 'Sin hora'} · arrastradlo a una hora o a otro día">${a.todoElDia ? '☀️ ' : ''}${esEmpresa() && a.esReunion ? '💼 ' : ''}${esc(a.nombreSitio || 'Plan')}</div>`;
   }
   return `<div class="chip-plan reserva" data-accion="${it.accion}" data-id="${esc(it.id)}" title="${esc(it.titulo)}">${esc(it.icono)} ${esc(it.titulo)}</div>`;
 }

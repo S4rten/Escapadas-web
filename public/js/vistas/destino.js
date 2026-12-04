@@ -79,6 +79,12 @@ const FICHAS = {
 };
 
 /** En España se usan C y F: con estos tipos no hace falta adaptador. */
+/** Teléfono de emergencias de un país (en España, el 112), o null si no tenemos su ficha. */
+export const emergenciasDe = (iso) => {
+  const codigo = String(iso || '').toUpperCase();
+  return codigo === 'ES' ? '112' : FICHAS[codigo]?.emergencias || null;
+};
+
 const necesitaAdaptador = (info) => !info.enchufes.some((t) => ['C', 'E', 'F'].includes(t));
 
 function resumen(info) {

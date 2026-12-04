@@ -3,10 +3,10 @@
 // tareas, cada cosa para uno o para los dos (como VistaLista.swift).
 // ============================================================================
 
-import { nube, ideasDe, checklistDe, guardar, cambiar, borrar, votar, nombreDe, actividadesDe, esGrupo } from '../nube.js';
+import { nube, ideasDe, checklistDe, guardar, cambiar, borrar, votar, nombreDe, actividadesDe, repartoEntreVarios, esEmpresa } from '../nube.js';
 
 /** Una tarea sin persona es de todos: «Los dos» en pareja, «Todos» en un grupo. */
-const textoTodos = () => (esGrupo() ? 'Todos' : 'Los dos');
+const textoTodos = () => (esEmpresa() ? 'Todo el equipo' : repartoEntreVarios() ? 'Todos' : 'Los dos');
 import { sesion } from '../sesion.js';
 import { esc, recortado, enlaceSeguro } from '../util.js';
 import { nuevaIdea, nuevoItemChecklist, puntuacion } from '../modelos.js';
@@ -67,12 +67,12 @@ function pintarChecklist(e) {
         <span class="chip ${c.asignadoAId ? '' : 'gris'}">${c.asignadoAId ? esc(nombreDe(c.asignadoAId, sesion.miId)) : textoTodos()}</span>
       </div>`);
   return `
-    <h2>🧳 Maleta y tareas ${items.length ? `<span style="float:right;text-transform:none">${hechos}/${items.length}</span>` : ''}</h2>
+    <h2>${esEmpresa() ? '✅ Checklist del viaje' : '🧳 Maleta y tareas'} ${items.length ? `<span style="float:right;text-transform:none">${hechos}/${items.length}</span>` : ''}</h2>
     <div class="lista">
       ${filas.length ? filas.join('') : vacio('Nada pendiente todavía.')}
       <div class="fila">
         <div class="en-linea" style="flex:1">
-          <input type="text" id="item-nuevo" data-conservar placeholder="Añadir a la lista…" data-enter="anadirItem" data-escapada="${esc(e.id)}">
+          <input type="text" id="item-nuevo" data-conservar placeholder="${esEmpresa() ? '¿Qué hay que preparar? (documentos, cargador, muestras…)' : 'Añadir a la lista…'}" data-enter="anadirItem" data-escapada="${esc(e.id)}">
           <select id="item-persona" data-conservar class="estrecho" title="Para quién">
             ${opcionesPersona.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}
           </select>
@@ -85,7 +85,8 @@ function pintarChecklist(e) {
 export function pintar(e, conIdeas) {
   // Con la sorpresa oculta solo se ve la maleta (igual que en el iPhone).
   if (!conIdeas) return pintarChecklist(e);
-  return destino.pintar(e) + pintarIdeas(e) + pintarChecklist(e) + regalos.pintar(e);
+  // En un espacio de empresa no hay Regalos.
+  return destino.pintar(e) + pintarIdeas(e) + pintarChecklist(e) + (esEmpresa() ? '' : regalos.pintar(e));
 }
 
 // ----- Acciones ------------------------------------------------------------------------------
@@ -166,9 +167,9 @@ export const acciones = {
     const c = nube.datos.checklist.find((x) => x.id === el.dataset.id);
     if (!c) return;
     abrirFormulario({
-      titulo: 'Maleta y tareas',
+      titulo: esEmpresa() ? 'Checklist del viaje' : 'Maleta y tareas',
       campos: [
-        { id: 'texto', etiqueta: 'Qué', tipo: 'texto', valor: c.texto },
+        { id: 'texto', etiqueta: esEmpresa() ? '¿Qué hay que preparar? (documentos, cargador, muestras…)' : 'Qué', tipo: 'texto', valor: c.texto },
         {
           id: 'asignadoAId', etiqueta: 'Para quién', tipo: 'select', valor: c.asignadoAId,
           opciones: [['', textoTodos()], ...nube.miembros.map((m) => [m.id, m.nombre])]

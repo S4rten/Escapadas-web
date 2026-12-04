@@ -5,7 +5,8 @@
 // RECUERDOS: las escapadas ya vividas por años, con su valoración.
 // ============================================================================
 
-import { nube, actividadesDe } from '../nube.js';
+import { nube, actividadesDe, esEmpresa } from '../nube.js';
+import * as visados from './visados.js';
 import { sesion, tituloEspacio, emojiEspacio } from '../sesion.js';
 import { esc, fechaLarga, hora, diasEntre } from '../util.js';
 import {
@@ -62,7 +63,7 @@ function portadaEnCurso(e) {
           <div class="entradilla">${esc(e.destino || '')}${e.destino ? ' · ' : ''}${esc(textoFechas(e))}</div>
           <div class="pildoras">
             <a class="pildora principal" href="${ruta}/plan">📅 El plan de hoy</a>
-            <a class="pildora" href="${ruta}/yahoraque">🎲 ¿Y ahora qué?</a>
+            ${esEmpresa() ? `<a class="pildora" href="${ruta}/visados">🛂 Visados</a>` : `<a class="pildora" href="${ruta}/yahoraque">🎲 ¿Y ahora qué?</a>`}
             <a class="pildora" href="${ruta}/necesito/bano">🆘 Necesito…</a>
           </div>
         </div>
@@ -151,7 +152,7 @@ export function pintar() {
   else html += portadaVacia();
   html += `<div style="height:8px"></div>${avisos()}`;
   // Del 31 de diciembre al 15 de enero: «Ya está vuestro AAAA en escapadas» (pasaporte.js).
-  html += htmlAvisoAnuario();
+  if (!esEmpresa()) html += htmlAvisoAnuario();
 
   const vividas = nube.datos.escapadas.filter(yaVivida).sort((a, b) => b.fechaInicio - a.fechaInicio).slice(0, 3);
   // Solo hay planes de un día: no se dice nada de «sin escapadas».
@@ -166,7 +167,7 @@ export function pintar() {
   } else if (!soloPlanes) {
     html += `<div class="tarjeta vacio-grande"><div class="emoji">🧭</div><h3>¿Y después?</h3>
         <p class="nota">Apuntad la siguiente escapada, aunque solo sea una idea, o mirad la lista de deseos.</p>
-        <div class="acciones" style="justify-content:center"><a class="boton" href="#/deseos">⭐️ Ver los deseos</a><a class="boton" href="#/calendario">📅 Abrir el calendario</a></div></div>`;
+        <div class="acciones" style="justify-content:center">${esEmpresa() ? '' : '<a class="boton" href="#/deseos">⭐️ Ver los deseos</a>'}<a class="boton" href="#/calendario">📅 Abrir el calendario</a></div></div>`;
   }
 
   // Planes de un día ya pasados: plegados al final (planes.js).
@@ -181,7 +182,7 @@ export function pintar() {
   // Columna lateral: fecha especial, hucha y actividad reciente.
   html += `<aside class="lateral">
       ${fechas.htmlTarjeta()}
-      ${hucha.htmlTarjeta()}
+      ${esEmpresa() ? visados.htmlTarjeta() : hucha.htmlTarjeta()}
       ${novedades()}
     </aside></div>`;
   return html;
@@ -208,13 +209,14 @@ function novedades() {
 
 export function pintarRecuerdos() {
   const vividas = nube.datos.escapadas.filter(yaVivida).sort((a, b) => b.fechaInicio - a.fechaInicio);
-  let html = cabeceraSeccion('Recuerdos', 'Lo que ya habéis vivido', `${vividas.length ? '<a class="boton" href="#/anuario">📖 Vuestro año</a> ' : ''}<a class="boton" href="#/estadisticas">📊 Estadísticas</a>`, { primera: true });
+  const empresa = esEmpresa();
+  let html = cabeceraSeccion('Recuerdos', 'Lo que ya habéis vivido', `${vividas.length && !empresa ? '<a class="boton" href="#/anuario">📖 Vuestro año</a> ' : ''}<a class="boton" href="#/estadisticas">📊 Estadísticas</a>`, { primera: true });
   if (!nube.escapadasCargadas) return html + '<div class="cargando">Conectando…</div>';
   if (!vividas.length) {
     return html + '<div class="tarjeta vacio-grande"><div class="emoji">📷</div><h3>Aún no hay recuerdos</h3><p class="nota">Cuando terminéis vuestra primera escapada, aparecerá aquí.</p></div>';
   }
   // El pasaporte de sellos (pasaporte.js).
-  html += htmlTiraRecuerdos();
+  if (!empresa) html += htmlTiraRecuerdos();
   const porAno = {};
   for (const e of vividas) (porAno[e.fechaInicio.getFullYear()] ||= []).push(e);
   for (const ano of Object.keys(porAno).sort((a, b) => b - a)) {

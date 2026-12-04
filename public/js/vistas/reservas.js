@@ -6,7 +6,7 @@
 
 import {
   nube, vuelosDe, trenesDe, alojamientosDe, entradasDe, cochesDe, gastoDeReserva,
-  guardar, cambiar, borrar, borrarReserva, quitarCampos, esGrupo
+  guardar, cambiar, borrar, borrarReserva, quitarCampos, repartoEntreVarios, esEmpresa, soyGestor
 } from '../nube.js';
 import {
   esc, hora, diaSemana, fechaCorta, dinero, enlaceSeguro, urlMapa, inicioDelDia, combinando,
@@ -29,7 +29,8 @@ const precio = (id) => {
   if (!g) return '';
   const n = Math.max(1, g.unidades || 1);
   // En un grupo: entre cuántos se reparte (se elige en Gastos).
-  const entre = esGrupo() ? (g.repartoEntre?.length ? ` · entre ${g.repartoEntre.length}` : ' · entre todos') : '';
+  // (En empresa no se reparte: cada gasto lo adelanta alguien o lo paga la empresa.)
+  const entre = repartoEntreVarios() && !esEmpresa() ? (g.repartoEntre?.length ? ` · entre ${g.repartoEntre.length}` : ' · entre todos') : '';
   return (n > 1 ? ` · ${dinero(g.importeOriginal / n, g.codigoDivisa)}/persona` : ` · ${dinero(g.importeOriginal, g.codigoDivisa)}`) + entre;
 };
 
@@ -42,7 +43,7 @@ function camposPrecio(reservaId, sugerido = 0) {
   const gente = nube.miembros.length ? nube.miembros : [{ id: sesion.miId, nombre: sesion.miNombre }];
   const conPrecio = (v) => v.precio > 0;
   // Grupo de amigos: solo «¿Quién pagó?» (se reparte entre todos; entre quiénes, en Gastos).
-  if (esGrupo()) {
+  if (repartoEntreVarios()) {
     return [
       {
         id: 'precio', etiqueta: `💶 Precio por persona en ${divisa} (opcional)`, tipo: 'numero', valor: porPersona || '',
@@ -52,7 +53,9 @@ function camposPrecio(reservaId, sugerido = 0) {
       {
         id: 'pagadoPorId', etiqueta: '¿Quién pagó?', tipo: 'select', valor: g?.pagadoPorId || sesion.miId, si: conPrecio,
         opciones: gente.map((m) => [m.id, m.id === sesion.miId ? `${m.nombre} (tú)` : m.nombre]),
-        ayuda: 'Se reparte entre todos. Para elegir entre quiénes, tocad el gasto en Gastos.'
+        ayuda: esEmpresa()
+          ? 'Quién lo adelantó. Para marcarlo como pagado con la tarjeta de la empresa, tocad el gasto en Gastos.'
+          : 'Se reparte entre todos. Para elegir entre quiénes, tocad el gasto en Gastos.'
       }
     ];
   }
@@ -95,7 +98,7 @@ function guardarPrecio(p, { reservaId, escapadaId, concepto, categoria, fecha })
   const total = sinTocar ? existente.importeOriginal : redondear2(p.precio * personas);
   const tasa = existente?.tasaAEuros || 1;
   const pct = Math.min(Math.max(Number.isFinite(p.porcentajePagador) ? p.porcentajePagador : 50, 0), 100);
-  guardar('gastos', {
+  const gasto = {
     ...(existente || nuevoGasto(escapadaId, sesion.miId, fecha)),
     id: existente?.id || `reserva-${reservaId}`,
     escapadaId, reservaId, concepto,
@@ -103,7 +106,14 @@ function guardarPrecio(p, { reservaId, escapadaId, concepto, categoria, fecha })
     codigoDivisa: existente?.codigoDivisa || 'EUR', tasaAEuros: tasa, importe: total * tasa,
     pagadoPorId: p.pagadoPorId || sesion.miId, porcentajePagador: pct,
     categoria, fecha
-  });
+  };
+  // Empresa: si quien no es gestor cambia importe, quién pagó o personas, vuelve a «pendiente»
+  // en la misma escritura (las reglas lo exigen).
+  if (esEmpresa() && existente && !soyGestor()
+    && (gasto.importe !== existente.importe || gasto.pagadoPorId !== existente.pagadoPorId || gasto.unidades !== existente.unidades)) {
+    gasto.aprobacion = '';
+  }
+  guardar('gastos', gasto);
 }
 
 // ----- Pantalla ------------------------------------------------------------------------------

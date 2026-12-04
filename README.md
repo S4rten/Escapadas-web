@@ -68,6 +68,33 @@ Todo lo que movéis o creáis se guarda en la nube y sale igual en los iPhones.
   - Un grupo no se cierra solo (el cierre automático es solo de pareja).
   - El botón del código es «Compartir código con el grupo».
 
+### Espacios de empresa (como en el iPhone)
+
+- **`tipo: "empresa"`** en `parejas/{codigo}`: «Viajes de empresa» 💼. Los gastos se reparten como en un grupo (`repartoEntreVarios()` en nube.js).
+- **Gestores**: `gestores` es una lista de uid anónimos (los de `accesos/{uid}`). Quien crea la empresa desde la web se pone de primer gestor en el mismo `setDoc` que el tipo. `soyGestor()` es siempre true fuera de empresa.
+  - Solo un gestor: cambia título y emoji, cierra el espacio, acepta o rechaza peticiones, quita accesos, decide quién viaja y borra viajes.
+  - Ajustes › Seguridad: chip «Gestor» y «Hacer gestor / Quitar gestor» (`arrayUnion` / `arrayRemove`); nunca se queda sin gestores.
+  - Un gestor del iPhone NO es gestor en la web hasta que su navegador (otro uid) está en `gestores`: se le hace desde Ajustes.
+  - Una empresa no se cierra sola.
+- **Quién viaja**: `Escapada.viajeros` (miIds; vacío = todo el equipo). En el formulario («Nuevo viaje» / «Editar viaje»), «Todo el equipo» y una casilla por persona, solo para gestores. Un viaje creado por quien no es gestor va con `viajeros: []`.
+- **Visados** (colección `visados`, id `<escapadaId>_<personaId>`): EXACTAMENTE `id, escapadaId, personaId, estado, actualizadoEn, actualizadoPorId`, escritos enteros (sin merge). Nunca datos personales ni del pasaporte.
+  - Estados y semáforo en `modelos.js` (`ESTADOS_VISADO`); desconocido o sin doc = «Sin revisar». El viaje va como su viajero más retrasado.
+  - Herramienta del viaje `#/e/{id}/visados` (en lugar de «¿Y ahora qué?»): cada viajero con su estado; el gestor cambia el de cualquiera, cada viajero solo el suyo. Enlace a los requisitos de exteriores.gob.es del país.
+  - Aviso rojo en la ficha si quedan visados sin resolver y faltan ≤ 30 días (gestor: todos; viajero: el suyo).
+  - Panel «Visados del equipo» (`#/visados`) y su tarjeta en Próximas (en lugar de la hucha), solo para gestores.
+- **Gastos de empresa** (`js/vistas/gastosEmpresa.js`; cálculos en `modelos.js`):
+  - Campos nuevos de `gastos`: `pagoEmpresa`, `centroCoste`, `aprobacion` ("" pendiente / "aprobado" / "rechazado"). No se reparten: `repartoEntre: []`, sin «Saldar cuentas».
+  - Solo un gestor aprueba o rechaza (desde la fila o el formulario). Si quien no es gestor cambia importe, quién lo adelantó o la tarjeta (o las personas desde Reservas), se pone `aprobacion: ""` en la misma escritura. Quien no es gestor no puede borrar un gasto aprobado.
+  - Liquidación por viajero (`liquidacionEmpresa`): adelantado (sin tarjeta de empresa y no rechazado) − anticipos − reembolsos + devoluciones.
+  - `anticipos` (id, escapadaId, personaId, tipo, importe, fecha, nota, creadoPorId): solo los gestores los escriben; se borran con el viaje.
+  - Política en `parejas/{codigo}`: `dietaDiaria` y `hotelNoche` (0 = sin límite), en Ajustes y solo para gestores. «Fuera de política» solo avisa (`fueraDePolitica`).
+  - Justificantes: billetes con `reservaId` = id del gasto (botón 📎 en cada gasto). Al borrar el gasto se borran también (billetes + billetesDatos).
+  - «Exportar gastos a CSV» (`csvGastos`): «;», decimales con coma, fechas yyyy-MM-dd, BOM y \r\n.
+- **Agenda**: en empresa, un plan puede ser reunión (`esReunion`, `contacto`, `notas`): 💼 y «Reunión · 👤 contacto · 📝 notas» en el Plan y el horario.
+- **Nombres**: en empresa, las pestañas «Plan» y «Lista» se leen «Agenda» y «Checklist» (las rutas no cambian). En la lista: «Checklist del viaje», «Todo el equipo» y «¿Qué hay que preparar? (documentos, cargador, muestras…)».
+- **Itinerario del viajero (PDF)** (`js/vistas/itinerario.js`, herramienta `#/e/{id}/itinerario`, en lugar de la revista): elegís el viajero (por defecto, tú si viajas) y sale el texto del iPhone: fechas, vuelos (hora local de cada aeropuerto), trenes, dónde dormís, emergencias, la agenda de cada día con las reuniones (📍 👤 📝), su visado, quién más viaja y los gestores. «Crear PDF» abre la ventana de imprimir con un documento A4 aparte (título en negrita de 18 pt y el resto a 11 pt; «Guardar como PDF»). También «Enviar como texto» (la hoja de compartir del navegador o, si no hay, se copia) y «Copiar».
+- **Sin lo lúdico**: Deseos, huchas, sellos y pasaporte, anuario y su aviso, pestañas Retos y Recuerdo, Regalos, revista, sorpresa en los planes de un día y en los viajes. Las rutas `#/deseos`, `#/huchas`, `#/pasaporte` y `#/anuario` llevan a Próximas.
+
 ### Sellos, pasaporte y anuario (como en el iPhone)
 
 - **La revista ahora es 9:16** (1080 × 1920, para historias) y, si el viaje ya está vivido, lleva su **sello** al lado de la frase.
